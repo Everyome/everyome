@@ -465,8 +465,10 @@ class Browser:
             fh.write('track name="Everyome bookmarks"\n')
             for b in rows:
                 if not b["hidden"]:
+                    # Intent: worked out before the f-string, which can't hold a backslash on Python 3.10.
                     note = re.sub(r"[\t\n]+", " ", b["note"])
-                    fh.write(f"{b['seq']}\t{b['start']}\t{b['end']}\t{re.sub(r'[\t\n ]+', '_', b['name'])}\t0\t.\t{note}\n")
+                    name = re.sub(r"[\t\n ]+", "_", b["name"])
+                    fh.write(f"{b['seq']}\t{b['start']}\t{b['end']}\t{name}\t0\t.\t{note}\n")
         return len(rows)
 
     def bookmarks_bed(self):
