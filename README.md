@@ -82,10 +82,16 @@ Modules so far:
   where callers agree, and find variants that separate two groups of samples.
 - **Chromatin accessibility (ATAC-seq)**, DNA: nf-core/atacseq calls open
   regions in each library; check libraries (FRiP, PCA), compare groups with
-  DESeq2 and look at any region with its peaks and nearest genes.
+  DESeq2, look at any region with its peaks and nearest genes, and browse the
+  whole genome with every library's signal.
 - **3D genome architecture (Hi-C)**, DNA: nf-core/hic turns read pairs into
   balanced contact maps; browse the maps, see contacts fall with distance, and
   find A/B compartments and domain (TAD) boundaries.
+- **Genome viewer**, DNA: browse a genome on your computer with genes and any
+  number of tracks (bigWig, BAM, peaks, BED, VCF); bookmark regions, find motifs
+  and save figures; order, rename, flip, leave out or join its sequences, check
+  telomeres and coverage, and export the edited genome with an AGP file and the
+  genes moved to match. Runs on your computer.
 - **Bulk RNA-seq differential expression**, RNA: nf-core/rnaseq turns reads into
   gene counts on the cluster, then DESeq2 compares conditions in a live session.
 - **RNA abundance**, RNA: from an nf-core/rnaseq results folder, how much each

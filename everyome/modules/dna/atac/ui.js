@@ -165,12 +165,14 @@
       `<div class="card"><div class="row"><input type="text" id="q" placeholder="A peak (Interval_12) or a gene name" style="flex:1" value="${esc(S.locus)}" aria-label="Peak or gene">
           <label class="small">Show <input type="number" id="pad" min="0" step="1000" value="5000" style="width:90px"> bp either side</label><button class="btn primary" id="show">Show</button></div>
         <div id="view" style="margin-top:12px"><p class="small muted">Type a peak or gene, or click a peak in Compare groups.</p></div>${guide("locus")}</div>
-      <div class="row" style="margin-top:18px"><button class="btn primary" data-go="step:export">Export →</button></div>`;
+      <div class="row" style="margin-top:18px"><button class="btn primary" data-go="step:browse">Browse the genome →</button><button class="btn" data-go="step:export">Export</button></div>`;
     const show = async () => {
       const q = $("#q", el).value.trim(); S.locus = q;
       const r = await E.call("locus", { q, pad: Number($("#pad", el).value) || 0 }), c = COL();
       $("#view", el).innerHTML = locusSvg(r) + legend([...S.an.groups.map(g => [g, groupColour(g)]), ...(S.an.da ? [[`more open in ${S.an.da.test}`, c.ox], [`less open in ${S.an.da.test}`, c.plum]] : [])]) +
-        (r.tracks.some(t => t.coverage) ? `<p class="small muted">Tracks show read coverage from the pipeline's bigWig files.</p>` : `<p class="small muted">Bars are MACS2 peaks; their height is the peak's enrichment over background.</p>`);
+        (r.tracks.some(t => t.coverage) ? `<p class="small muted">Tracks show read coverage from the pipeline's bigWig files.</p>` : `<p class="small muted">Bars are MACS2 peaks; their height is the peak's enrichment over background.</p>`) +
+        `<div class="row" style="margin-top:10px"><button class="btn small" id="inb">Open in the genome browser</button></div>`;
+      $("#inb", el).onclick = () => { B.goTo(r.chrom, r.start, r.end); H.go("step:browse"); };
     };
     $("#show", el).onclick = e => guarded(e.currentTarget, show);
     $("#q", el).onkeydown = e => { if (e.key === "Enter") $("#show", el).click(); };
@@ -197,5 +199,17 @@
     filesTable($("#files", el));
   }
 
-  E.registerViews("dna.atac", { report, samples, peaks, compare, locus, export: exportView });
+  // The shared genome browser: the run's genome with every library's signal, the peaks and the genes.
+  const B = E.genomeBrowser({
+    lede: "The whole genome with every library's signal, grouped by condition, and the consensus peaks and genes. Drag to move along, double-click to zoom in, or type a gene, a peak or a place. Each library's own peaks can be switched on under Tracks.",
+    ready: async el => {
+      let o = await E.call("browse_overview");
+      if (o.indexing) {
+        el.innerHTML = lede("Reading the genome once to index it; after that every view is quick.") + `<div class="card"><div id="prog"></div></div>`;
+        await followTask($("#prog", el)); o = await E.call("browse_overview");
+      }
+      return o;
+    } });
+
+  E.registerViews("dna.atac", { report, samples, peaks, compare, locus, browse: B.browse, export: exportView });
 })();

@@ -21,6 +21,7 @@ suites:
       - {id: dna.assembly, name: Genome assembly (PacBio, Nanopore, Illumina), module: dna.assembly}
       - {id: dna.bacterial, name: Bacterial genome assembly and annotation, module: dna.bacterial}
       - {id: dna.annotation, name: Genome annotation (Helixer), module: dna.annotation}
+      - {id: dna.viewer, name: Genome viewer, module: dna.viewer}
   - id: rna
     name: RNA
     blurb: Which genes are expressed, how much, and how they change.
@@ -68,7 +69,7 @@ suites:
 data_types:
   - {id: dna_reads, label: "DNA sequencing reads (whole genome, exome or targeted)", tools: [dna.variants, dna.assembly, dna.bacterial]}
   - {id: long_reads, label: "Long reads (PacBio or Nanopore)", tools: [dna.assembly, dna.bacterial, dna.annotation, dna.variants]}
-  - {id: chromatin, label: "ATAC-seq, ChIP-seq or CUT&RUN", tools: [dna.atac]}
+  - {id: chromatin, label: "ATAC-seq, ChIP-seq or CUT&RUN", tools: [dna.atac, dna.viewer]}
   - {id: hic, label: "Hi-C or other chromosome contact data", tools: [dna.hic]}
   - {id: bulk_rna, label: "Bulk RNA-seq", tools: [rna.bulk_de, rna.abundance]}
   - {id: riboseq, label: "Ribo-seq", tools: [rna.riboseq]}
@@ -78,6 +79,7 @@ data_types:
   - {id: protein_seq, label: "Protein sequences or structures", tools: [protein.structure, protein.interactions, protein.function]}
   - {id: constructs, label: "Plasmids, constructs or primers", tools: [molbio.primers, molbio.plasmids, molbio.digests]}
   - {id: qpcr, label: "qPCR results (Cq or Ct values)", tools: [molbio.qpcr]}
+  - {id: genome_fasta, label: "A genome or assembly (FASTA), with or without genes", tools: [dna.viewer, dna.annotation]}
   - {id: sequences, label: "A set of DNA or protein sequences (FASTA)", tools: [phylo.tree, tutorial.sequence_summary, protein.function]}
   - {id: not_sure, label: "Not sure yet", tools: [tutorial.sequence_summary]}
 
@@ -85,12 +87,13 @@ aims:
   - {id: compare, label: "Compare conditions, treatments or time points", tools: [rna.bulk_de, singlecell.scrna, singlecell.splitseq, rna.riboseq, molbio.qpcr]}
   - {id: cell_types, label: "Find and name cell types", tools: [singlecell.splitseq, singlecell.scrna, singlecell.multiome, spatial.singlecell, spatial.deconvolution]}
   - {id: variants, label: "Find mutations or variants", tools: [dna.variants]}
-  - {id: genome, label: "Build or annotate a genome", tools: [dna.assembly, dna.bacterial, dna.annotation]}
+  - {id: genome, label: "Build or annotate a genome", tools: [dna.assembly, dna.bacterial, dna.annotation, dna.viewer]}
   - {id: chromatin, label: "See which DNA is open, bound or folded", tools: [dna.atac, dna.hic, singlecell.scatac, singlecell.multiome]}
   - {id: where, label: "See where genes are expressed in a tissue", tools: [spatial.spots, spatial.probes, spatial.singlecell, spatial.deconvolution]}
   - {id: translation, label: "Measure translation", tools: [rna.riboseq]}
   - {id: protein, label: "Predict protein structure, partners or function", tools: [protein.structure, protein.interactions, protein.function]}
   - {id: design, label: "Design primers, plasmids or cloning", tools: [molbio.primers, molbio.plasmids, molbio.digests]}
   - {id: evolution, label: "Work out how sequences or species are related", tools: [phylo.tree]}
-  - {id: check, label: "Get a quick overview of my sequences", tools: [tutorial.sequence_summary]}
+  - {id: check, label: "Get a quick overview of my sequences", tools: [tutorial.sequence_summary, dna.viewer]}
+  - {id: browse, label: "Look along a genome with my tracks, or tidy an assembly", tools: [dna.viewer, dna.atac]}
   - {id: learn, label: "Learn how Everyome works", tools: [tutorial.sequence_summary]}

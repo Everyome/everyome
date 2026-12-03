@@ -3,7 +3,9 @@ relative to genes, compare two groups for regions that open or close (DESeq2, as
 export.
 
 Reads what nf-core/atacseq wrote (paths in helpers.py): the consensus peaks' featureCounts table, each library's
-peaks and qc tables, and the run's GTF for the nearest gene. bigWig coverage is drawn when pyBigWig is installed.
+peaks and qc tables, and the run's GTF for the nearest gene. bigWig coverage is read with Everyome's own reader.
+The genome browser (shared with the genome viewer, dna/viewer/browser.py) shows the run's genome with every library's
+signal (grouped by condition), its peaks, the consensus peaks and the genes.
 Each step is checkpointed to <run>/session/ and recorded in order for the write-up; exports go to results/final/.
 """
 from __future__ import annotations
@@ -14,6 +16,8 @@ import numpy as np
 import pandas as pd
 
 from everyome.core.engine import BaseEngine
+from everyome.modules.dna.viewer.browser import BrowserHost
+from everyome.modules.dna.viewer.tracks import BigWig
 from everyome.modules.rna.abundance.engine import size_factors
 
 from . import helpers
@@ -66,9 +70,11 @@ def read_peaks(path) -> pd.DataFrame:
     return df
 
 
-class Engine(BaseEngine):
-    API = ("overview", "sample_qc", "peaks", "run_da", "results", "volcano", "locus", "export", "files")
-    REPLAY = ("run_da", "export")
+class Engine(BrowserHost, BaseEngine):
+    API = ("overview", "sample_qc", "peaks", "run_da", "results", "volcano", "locus", "export", "files",
+           "browse_overview", "view", "tracks", "track_prefs", "sequence", "find", "search", "matches",
+           "bookmarks", "bookmark", "bookmark_edit", "bookmark_delete", "bookmarks_bed")
+    REPLAY = ("run_da", "bookmark", "bookmark_edit", "bookmark_delete", "export")
 
     def __init__(self, run_dir: str):
         super().__init__(run_dir)
@@ -268,15 +274,45 @@ class Engine(BaseEngine):
         f = self.dir / helpers.bigwig(self.params, lib)
         if not f.exists():
             return None
+        bw = BigWig(f)
         try:
-            import pyBigWig
-        except ImportError:
-            return None
-        with pyBigWig.open(str(f)) as bw:
-            if chrom not in bw.chroms():
+            if chrom not in bw.chroms:
                 return None
-            vals = bw.stats(chrom, start, min(end, bw.chroms()[chrom]), nBins=bins, type="mean")
+            vals = bw.bins(chrom, start, min(end, bw.chroms[chrom][1]), bins)
+        finally:
+            bw.close()
         return [round(v or 0.0, 3) for v in vals]
+
+    # ---------------------------------------------------------------- the genome browser
+    def _genome_path(self) -> Path:
+        return Path(self.params.get("fasta") or "")
+
+    def _track_specs(self) -> list[dict]:
+        """Genes, each library's signal (grouped by condition), the consensus peaks, then each library's own peaks."""
+        v, specs = self.params, []
+        if (v.get("gtf") or "").strip():
+            specs.append({"id": "genes", "name": "Genes", "kind": "genes", "path": Path(v["gtf"])})
+        libs = [(lib, self.meta.loc[lib, "group"]) for lib in self.counts.columns]
+        for lib, group in libs:
+            f = self.dir / helpers.bigwig(v, lib)
+            if f.exists():
+                specs.append({"id": f"sig_{lib}", "name": lib, "group": group, "kind": "signal", "path": f})
+        cons = self.dir / helpers.peak_dir(v) / "consensus" / "consensus_peaks.mLb.clN.bed"
+        if cons.exists():
+            specs.append({"id": "consensus", "name": "Consensus peaks", "kind": "regions", "path": cons})
+        for lib, group in libs:
+            f = self.dir / helpers.peak_file(v, lib)
+            if f.exists():
+                specs.append({"id": f"peaks_{lib}", "name": f"{lib} peaks", "group": group, "kind": "regions", "path": f})
+        return specs
+
+    def browse_overview(self):
+        out = super().browse_overview()
+        # Intent: start with signal, consensus peaks and genes; each library's own peaks are there to switch on.
+        if not out.get("indexing") and "track_prefs" not in self.state:
+            self.state["track_prefs"] = {"hidden": [t["id"] for t in self._tr()["items"] if t["id"].startswith("peaks_")], "scale": "shared"}
+            self._save_state()
+        return out
 
     # ---------------------------------------------------------------- export
     def export(self, padj: float = 0.05, lfc: float = 0.0):
@@ -296,6 +332,8 @@ class Engine(BaseEngine):
             sig[["chr", "start", "end"]].assign(name=sig.index, score=0, strand=".").to_csv(
                 self.res / f"da_{name}_significant.bed", sep="\t", header=False, index=False)
             sig_n = int(len(sig))
+        if self.state.get("bookmarks") and getattr(self, "g", None) is not None:
+            self._write_bookmarks(self.res / "bookmarks.bed")
         files = sorted(f.name for f in self.res.iterdir())
         self.state.update(exported=files)
         self._record("exported results", padj=float(padj), lfc=float(lfc), significant=sig_n, files=files)

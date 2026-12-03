@@ -69,7 +69,7 @@ maturity before we commit to them.
 |---|---|---|---|
 | **Single cell** | SPLiT-seq (port of SPLiTscape); 10x scRNA-seq; scATAC; multiome | SPLiTscape stages 01–08; nf-core/scrnaseq | Filter, integrate, cluster, markers, annotate (SPLiTscape part 2, generalised) |
 | **RNA** | Bulk differential expression; Ribo-seq; RNA abundance | nf-core/rnaseq, nf-core/differentialabundance, nf-core/riboseq | DE explorer: volcano, MA, heatmaps, gene sets |
-| **DNA** | Variant/mutation calling; chromatin accessibility; 3D genome; assembly; annotation | nf-core/sarek, nf-core/atacseq, nf-core/hic, assembly/annotation pipelines (to evaluate) | Variant table and filters; genome browser; contact-map viewer |
+| **DNA** | Variant/mutation calling; chromatin accessibility; 3D genome; assembly; annotation; genome viewer | nf-core/sarek, nf-core/atacseq, nf-core/hic, assembly/annotation pipelines (to evaluate) | Variant table and filters; genome browser; contact-map viewer |
 | **Spatial** | Visium-style; probe-based imaging; single-cell spatial | nf-core/spatialvi, others to evaluate | Tissue overlay viewer, spatial clusters, neighbourhoods |
 | **Protein** | Structure prediction; interaction prediction; function | nf-core/proteinfold (needs GPUs) | Structure viewer with confidence colouring; interface view |
 | **Molecular biology** | Primer design; qPCR analysis; plasmid map and cloning simulation; digests | Local Python (Biopython, pydna, primer3-py) | Plasmid map editor; primer table |
@@ -325,6 +325,26 @@ Each phase ends with a check you can see working.
 | 8 | Suite roll-out | Add modules suite by suite (section 2), each with demo data and learning material | — ongoing |
 
 Phases 5 and 6 can run alongside 4 once phase 3 is done.
+
+### DNA suite: genome viewer (2026-12-03)
+
+A local module (no cluster), Everyome's own viewer rather than an embedded igv.js, so it follows the themes and adds no
+dependency. The FASTA is indexed once (offsets as in a .fai, plus 1 kb running GC/N counts for zoomed-out views);
+gzipped or unevenly wrapped FASTA is copied to the session folder as plain FASTA. Tracks: GFF3/GTF genes (exons and
+coding parts of the first transcript), BED regions, coverage from bigWig (own pure-Python reader, zoom levels used),
+bedGraph, or BAM (pysam, the new `genome` extra). Edits change a layout (sequences made of contig parts with N gaps),
+never the input: order (length, name, input, drag), rename, reverse-complement, leave out (by hand or below a length),
+join into scaffolds, split, undo. Export: FASTA, AGP 2.1, a names table, and genes and regions lifted onto the new
+sequences. Coverage is not lifted.
+
+Then (same day): any number of tracks from a tracks table (file, name, group; filled from a folder), with
+narrowPeak/broadPeak (signal, summit), bigBed (own reader on the shared BBI base) and VCF (genotypes per sample);
+per-track display preferences (order, shown, colour, height, own scale) and a signal scale shared, per group, per
+track or fixed; bookmarks kept on the input contigs (so edits move them), exported as BED; motif/primer search with up
+to 3 mismatches (pigeonhole seeds); assembly checks (telomere repeats at ends, inside and at joins; coverage far
+below/above the median), read through the current layout; views saved as SVG or PNG in the browser. The browser is a
+mixin (`browser.py`, `browser_ui.js`) and the ATAC-seq module gains a Browse step with each library's bigWig grouped
+by condition. Variants, signal and bigBed tracks are not lifted on export.
 
 ### Molecular biology: qPCR analysis (2026-11-07)
 

@@ -93,6 +93,13 @@ hers.
 - Imakaev M. et al. (2012). Iterative correction (ICE). *Nature Methods* 9:999–1003. https://doi.org/10.1038/nmeth.2148
 - Lieberman-Aiden E. et al. (2009). Hi-C and A/B compartments. *Science* 326:289–293. https://doi.org/10.1126/science.1181369
 - Crane E. et al. (2015). Insulation score. *Nature* 523:240–244. https://doi.org/10.1038/nature14450
+- Li H. et al. (2009). The SAM/BAM format and SAMtools (FASTA index, BAM). *Bioinformatics* 25:2078–2079. https://doi.org/10.1093/bioinformatics/btp352
+- Kent W.J. et al. (2010). BigWig and BigBed. *Bioinformatics* 26:2204–2207. https://doi.org/10.1093/bioinformatics/btq351
+- NCBI. AGP specification v2.1. https://www.ncbi.nlm.nih.gov/genbank/genome_agp_specification/
+- Robinson J.T. et al. (2011). Integrative Genomics Viewer. *Nature Biotechnology* 29:24–26. https://doi.org/10.1038/nbt.1754
+- pysam (BAM coverage in the genome viewer). https://github.com/pysam-developers/pysam
+- Danecek P. et al. (2011). The variant call format and VCFtools. *Bioinformatics* 27:2156–2158. https://doi.org/10.1093/bioinformatics/btr330
+- Podlevsky J.D. et al. (2008). The Telomerase Database (telomere repeats by organism). *Nucleic Acids Research* 36:D339–D343. https://doi.org/10.1093/nar/gkm700
 
 ### RNA
 

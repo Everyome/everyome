@@ -66,12 +66,19 @@ report. The Run page shows peaks and FRiP for each library and opens the report.
    the test group have a positive log2 fold change. Volcano plot and a table with
    each peak's nearest gene; click a peak to see it.
 4. **Look at a region.** A peak or gene and the region around it: each library's
-   peaks (or its coverage, when the pipeline's bigWigs can be read; this needs
-   the `pyBigWig` package in the session), the consensus peaks coloured by the
-   comparison, and genes.
-5. **Export.** Consensus peaks with counts and nearest genes, normalised counts,
-   the libraries' groups, and the comparison's tables and BED in
-   `results/final`.
+   coverage (from the pipeline's bigWigs) or peaks, the consensus peaks coloured
+   by the comparison, and genes. *Open in the genome browser* takes the same
+   region to the next step.
+5. **Browse the genome.** The whole genome, from chromosomes down to bases, with
+   every library's signal grouped by condition on one scale (so groups can be
+   compared by eye), the consensus peaks and the genes; each library's own peaks
+   can be switched on under *Tracks*. Bookmark regions with notes, find a motif
+   (for example a transcription factor's) with or without mismatches, and save
+   the view as SVG or PNG for a figure. The genome is indexed once, the first
+   time you open this step.
+6. **Export.** Consensus peaks with counts and nearest genes, normalised counts,
+   the libraries' groups, the comparison's tables and BED, and your bookmarks
+   (as BED) in `results/final`.
 
 ## Things to watch
 

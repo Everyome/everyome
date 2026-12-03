@@ -1,0 +1,110 @@
+# Genome viewer: browse a genome on this computer, tidy its sequences and export the edited genome. No cluster needed.
+spec: 1
+id: dna.viewer
+name: Genome viewer
+suite: dna
+version: 0.1.0
+summary: >
+  Opens a genome FASTA from this computer and lets you browse it from whole
+  sequences down to single bases, with genes and any number of tracks:
+  signal (bigWig, BAM), peaks and regions, and variants.
+  Order the sequences by size, rename them, flip them, leave some out or join
+  them into scaffolds, check telomeres and coverage, bookmark regions, find a
+  sequence, and export the edited genome with its genes moved to match. Runs
+  on this computer.
+authors: ["Helen R Horkan"]
+licence: same as Everyome
+cite:
+  - text: "Li H. et al. (2009). The Sequence Alignment/Map format and SAMtools. Bioinformatics 25:2078–2079 (the FASTA index layout and BAM)."
+    url: https://doi.org/10.1093/bioinformatics/btp352
+  - text: "Kent W.J. et al. (2010). BigWig and BigBed: enabling browsing of large distributed datasets. Bioinformatics 26:2204–2207."
+    url: https://doi.org/10.1093/bioinformatics/btq351
+  - text: "NCBI. AGP specification v2.1 (how scaffolds are built from contigs)."
+    url: https://www.ncbi.nlm.nih.gov/genbank/genome_agp_specification/
+  - text: "Zhang Y. et al. (2008). Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137 (narrowPeak and broadPeak)."
+    url: https://doi.org/10.1186/gb-2008-9-9-r137
+  - text: "Danecek P. et al. (2011). The variant call format and VCFtools. Bioinformatics 27:2156–2158."
+    url: https://doi.org/10.1093/bioinformatics/btr330
+  - text: "Podlevsky J.D. et al. (2008). The Telomerase Database. Nucleic Acids Research 36:D339–D343 (telomere repeats by organism)."
+    url: https://doi.org/10.1093/nar/gkm700
+  - text: "Robinson J.T. et al. (2011). Integrative Genomics Viewer. Nature Biotechnology 29:24–26 (the track layout this viewer follows)."
+    url: https://doi.org/10.1038/nbt.1754
+kind: [local]
+
+inputs:
+  - id: genome
+    label: Genome (FASTA)
+    type: file
+    required: true
+    help: "The genome or assembly to open: FASTA, plain or gzipped (.fa, .fasta, .fna, .fa.gz). It is read where it is and never changed; Everyome builds an index of it once, in the run folder."
+    demo: draft_genome.fa
+  - id: annotation
+    label: Genes (optional)
+    type: file
+    help: "A gene annotation in GFF3 or GTF, plain or gzipped. Its sequence names must match the FASTA headers."
+    demo: draft_genes.gff3
+  - id: tracks_dir
+    label: Tracks folder (optional)
+    type: folder
+    help: "Used only to fill in the tracks table: every file it can draw is listed."
+    demo: tracks
+  - id: tracks
+    label: Tracks
+    type: table
+    help: >
+      Any number of files to draw along the genome, one per row. Signal: bigWig, bedGraph, or a sorted and indexed
+      BAM (needs pysam: pip install "everyome[genome]"). Regions and peaks: BED, narrowPeak, broadPeak or bigBed.
+      Variants: VCF. More genes: GFF3 or GTF. Name is what the track is called; tracks with the same group share a
+      colour and can share a scale (for example the replicates of one condition). Sequence names must match the FASTA.
+    columns:
+      - {id: file, label: File, wide: true}
+      - {id: name, label: Name, optional: true}
+      - {id: group, label: Group, optional: true}
+    fill: {helper: scan_tracks, from: tracks_dir, label: Find tracks in the folder}
+
+params:
+  - {id: gap_length, label: Gap between joined contigs (Ns), type: int, default: 100, min: 0, max: 100000,
+     help: "When you join contigs into a scaffold, this many N bases go between them. 100 is the usual mark for a gap of unknown size."}
+  - {id: output_name, label: Name for the exported files, type: text, default: genome_edited,
+     help: "The edited genome is saved as <name>.fa, with <name>.agp, <name>_names.tsv and the moved genes and regions. Letters, numbers, dots, dashes and underscores."}
+
+helpers:
+  scan_tracks: everyome.modules.dna.viewer.helpers:scan_tracks
+
+interactive:
+  engine: everyome.modules.dna.viewer.engine:Engine
+  ui: [../shared/browser_ui.js, ui.js]
+  steps:
+    - {id: contigs, title: Sequences}
+    - {id: browse, title: Browse the genome}
+    - {id: checks, title: Check the assembly}
+    - {id: export, title: Export}
+
+methods: everyome.modules.dna.viewer.methods:methods
+
+learn:
+  manual: docs/manual.md
+  playground:
+    scripts: [docs/playground/n50_playground.js]
+    object: N50Playground
+    lede: >
+      See how leaving out small contigs and joining contigs into scaffolds
+      change the numbers used to judge an assembly.
+    intro:
+      - "An assembly is drawn as its contigs, longest first. Change how many there are and how much their lengths vary, leave out the short ones, or join the longest into scaffolds, and watch the total size, N50 and contig N50."
+    caveats:
+      - "Contig lengths are drawn at random from a log-normal distribution; real assemblies often have a long tail of very short contigs."
+      - "Joining here is perfect: in a real genome, joining contigs in the wrong order or orientation raises N50 just as much, which is why joins need evidence."
+  guides:
+    sequences: docs/guides/sequences.md
+    gc_coverage: docs/guides/gc_coverage.md
+    tracks: ../shared/guides/tracks.md
+    bookmarks: ../shared/guides/bookmarks.md
+    search: ../shared/guides/search.md
+    edits: docs/guides/edits.md
+    telomeres: docs/guides/telomeres.md
+    coverage_checks: docs/guides/coverage_checks.md
+    export: docs/guides/export.md
+
+demo:
+  build: everyome.modules.dna.viewer.demo_data:build

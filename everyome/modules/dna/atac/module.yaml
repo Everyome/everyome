@@ -93,12 +93,13 @@ helpers:
 
 interactive:
   engine: everyome.modules.dna.atac.engine:Engine
-  ui: ui.js
+  ui: [../shared/browser_ui.js, ui.js]
   steps:
     - {id: samples, title: Check libraries}
     - {id: peaks, title: Where the peaks are}
     - {id: compare, title: Compare groups}
     - {id: locus, title: Look at a region}
+    - {id: browse, title: Browse the genome}
     - {id: export, title: Export}
 
 learn:
@@ -125,6 +126,9 @@ learn:
     da_summary: docs/guides/da_summary.md
     volcano: docs/guides/volcano.md
     locus: docs/guides/locus.md
+    tracks: ../shared/guides/tracks.md
+    bookmarks: ../shared/guides/bookmarks.md
+    search: ../shared/guides/search.md
 
 demo:
   build: everyome.modules.dna.atac.demo_data:build

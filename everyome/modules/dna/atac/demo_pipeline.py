@@ -3,7 +3,8 @@
 Writes what the real pipeline writes that Everyome reads, where it writes it: each library's peaks (MACS2
 narrowPeak/broadPeak), the FRiP and peak-count tables in qc/, the consensus peaks and their featureCounts table, a
 placeholder MultiQC report, and a Nextflow trace. A library 'calls' a demo site when it has enough reads there, plus a
-few chance peaks of its own, so peak sets differ between libraries as they do in real data. No bigWigs are written.
+few chance peaks of its own, so peak sets differ between libraries as they do in real data. Each library also gets
+a bigWig of its signal (background plus a bump at every site, as tall as its reads there), as the pipeline writes.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from everyome.core.demo import nfstub
+from everyome.modules.dna.viewer.demo_data import write_bigwig
 
 from . import helpers
 from .demo_data import CHROMS
@@ -69,6 +71,22 @@ def main():
         (pdir / "qc" / f"{lib}.mLb.clN_peaks.count_mqc.tsv").write_text(
             "#id: 'mlib_peak_count'\n#section_name: 'MERGED LIB: MACS2 peak count'\n#plot_type: 'bargraph'\n"
             f"{lib}.mLb.clN_peaks\t{len(peaks)}\n")
+
+    # Signal per library in 50 bp bins: a little background, and a bump at each site in proportion to its reads.
+    (run / helpers.bigwig(params, known[0])).parent.mkdir(parents=True, exist_ok=True)
+    for lib in known:
+        rng = np.random.default_rng(zlib.crc32(("bw/" + lib).encode()))
+        d = truth["depth"][lib]
+        values = {}
+        for c, n in CHROMS.items():
+            mids = np.arange(0, n, 50) + 25
+            v = 0.3 + 0.3 * rng.random(len(mids))
+            here = [(s_, s_["counts"][lib] / d) for s_ in sites if s_["chrom"] == c] + [(x, call_at) for x in noise[lib] if x["chrom"] == c]
+            for s_, h in here:
+                centre, width = (s_["start"] + s_["end"]) / 2, max(60.0, (s_["end"] - s_["start"]) / 3)
+                v += 2.0 * h * np.exp(-((mids - centre) / width) ** 2)
+            values[c] = [(int(a), int(min(n, a + 50)), round(float(x), 3)) for a, x in zip(mids - 25, v)]
+        write_bigwig(run / helpers.bigwig(params, lib), CHROMS, values, zoom=2000)
 
     # Consensus: every site called in at least one library (min_reps_consensus 1), counted in every library.
     union = sorted({i for l in known for i in called[l]})

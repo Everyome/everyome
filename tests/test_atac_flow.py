@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("pydeseq2")
 
 from everyome.modules.dna.atac import helpers  # noqa: E402
-from flow_helpers import call, demo_client, follow, ok  # noqa: E402,F401  (demo_client is a fixture)
+from flow_helpers import call, demo_client, done, follow, ok, wait  # noqa: E402,F401  (demo_client is a fixture)
 from rerun_helpers import rerun, rerun_until_session_replayed, wait_for_run, wait_for_session  # noqa: E402
 
 MID = "dna.atac"
@@ -98,11 +98,38 @@ def test_atac_end_to_end(demo_client, tmp_path):
     g = call(c, "locus", q="atg1")
     assert any(x["gene"] == "atg1" for x in g["genes"])
     assert c.post("/api/s/call/locus", json={"q": "nothing_here"}).status_code == 400
+    # The region view now reads the pipeline's bigWigs with Everyome's own reader.
+    assert all(t["coverage"] and max(t["coverage"]) > 0 for t in loc["tracks"])
+
+    # The genome browser: indexes the run's genome, then every library's signal grouped by condition, the consensus
+    # peaks and genes; each library's own peaks start hidden. Signal is higher where the comparison found more opening.
+    if call(c, "browse_overview")["indexing"]:
+        wait(lambda: done(c), every=0.1)
+    seqs = call(c, "browse_overview")["sequences"]
+    assert [s["name"] for s in seqs] == ["chr1", "chr2"]
+    tr = call(c, "tracks")
+    kinds = {t["id"]: (t["kind"], t["group"]) for t in tr["tracks"]}
+    assert kinds["genes"][0] == "genes" and kinds["consensus"][0] == "regions"
+    assert sorted(g for k, (kind, g) in kinds.items() if kind == "signal") == ["planula"] * 3 + ["polyp"] * 3
+    assert all(h.startswith("peaks_") for h in tr["prefs"]["hidden"]) and len(tr["prefs"]["hidden"]) == 6
+    v = call(c, "view", seq=loc["chrom"], start=hit["start"] - 2000, end=hit["end"] + 2000, width=800)
+    assert not any(t["id"].startswith("peaks_") for t in v["tracks"])
+    means = {}
+    for t in v["tracks"]:
+        if t["kind"] == "signal":
+            means.setdefault(kinds[t["id"]][1], []).append(max(x for x in t["values"] if x is not None))
+    hi, lo = ("planula", "polyp") if hit["lfc"] > 0 else ("polyp", "planula")
+    assert min(means[hi]) > max(means[lo])
+    cons = next(t for t in v["tracks"] if t["id"] == "consensus")
+    assert any(x["name"] == top for x in cons["items"])
+    call(c, "bookmark", seq=loc["chrom"], start=hit["start"], end=hit["end"], name="top_peak", note="opens most")
+    assert call(c, "find", q="top_peak")[0]["kind"] == "bookmark"
 
     call(c, "export", padj=0.05, lfc=1.0)
     names = {f["name"] for f in call(c, "files")}
     assert {"final/consensus_peaks_counts.csv", "final/da_planula_vs_polyp_significant.csv", "final/da_planula_vs_polyp_significant.bed",
-            "final/normalised_log2.csv", "final/libraries.csv"} <= names
+            "final/normalised_log2.csv", "final/libraries.csv", "final/bookmarks.bed"} <= names
+    assert f"{loc['chrom']}\t{hit['start']}\t{hit['end']}\ttop_peak\t0\t.\topens most" in (rd / "results/final/bookmarks.bed").read_text()
     assert c.get("/api/s/download", params={"name": "final/da_planula_vs_polyp_significant.csv"}).status_code == 200
 
     rec = ok(c.post("/api/run/record"))

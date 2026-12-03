@@ -776,7 +776,12 @@ VIEWS.settings = async el => {
     const v = await browse(mode === "file" ? cur.replace(/\/[^/]*$/, "") : cur, mode, mode === "dir" ? "Choose a folder" : "Choose a file");
     if (v) inp.value = v;
   });
-  if ($("#example", el)) $("#example", el).onclick = () => m.fields_all.filter(f => f.demo).forEach(f => { const i = $(`[name=${f.id}]`, el); if (i) i.value = exampleVal(f); });
+  // Intent: the example fills paths, then any table that fills itself from one of them (example data is built first).
+  if ($("#example", el)) $("#example", el).onclick = async () => {
+    m.fields_all.filter(f => f.demo).forEach(f => { const i = $(`[name=${f.id}]`, el); if (i) i.value = exampleVal(f); });
+    const tables = m.fields_all.filter(f => f.fill?.helper);
+    if (tables.length) { await api(`/api/modules/${encodeURIComponent(m.id)}/example`).catch(() => {}); tables.forEach(f => fill(f.id, true)); }
+  };
   $("#reset", el).onclick = () => m.fields_all.forEach(f => { if (f.type === "table") return; const i = $(`[name=${f.id}]`, el); if (f.type === "bool") i.checked = !!f.default; else i.value = demoVal(f) ?? ""; });
   $("#save", el).onclick = e => guarded(e.currentTarget, async () => {
     $$(".field.bad", el).forEach(x => x.classList.remove("bad"));
