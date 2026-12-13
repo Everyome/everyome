@@ -22,6 +22,26 @@ from . import containers, pipelines, projects, slurm
 from .manifest import Manifest, check_values
 
 
+def _new_run_dir(backend, project: dict, m: Manifest) -> tuple[str, str]:
+    """Claim a run folder that did not exist before: <module>_<date-time>, then -2, -3 ... if that is taken.
+
+    Intent: two runs made in the same second must never share an ID (the second used to overwrite the first).
+    `mkdir` without -p fails when the folder exists, so claiming is atomic even with two windows open.
+    """
+    base = f"{m.id.split('.')[-1]}_{time.strftime('%Y%m%d-%H%M%S')}"
+    root = f"{project['dir']}/runs"
+    taken = {r.get("id") for r in project.get("runs", [])}
+    backend.run(f"mkdir -p {shlex.quote(root)}")
+    for n in range(1, 1000):
+        rid = base if n == 1 else f"{base}-{n}"
+        if rid in taken:
+            continue
+        d = f"{root}/{rid}"
+        if backend.run(f"mkdir {shlex.quote(d)}")[0] == 0:
+            return rid, d
+    raise ValueError("Could not make a new run folder; please try again.")
+
+
 def create(backend, project: dict, m: Manifest, values: dict, resources: dict, demo: bool = False, site: dict | None = None) -> dict:
     """Check the settings and write a new run folder; nothing is submitted."""
     vals, errors = check_values(m, values)
@@ -33,8 +53,7 @@ def create(backend, project: dict, m: Manifest, values: dict, resources: dict, d
         problems = getattr(importlib.import_module(mod), fn)(vals, demo)
         if problems:
             raise ValueError(" ".join(problems))
-    rid = f"{m.id.split('.')[-1]}_{time.strftime('%Y%m%d-%H%M%S')}"
-    d = f"{project['dir']}/runs/{rid}"
+    rid, d = _new_run_dir(backend, project, m)
     run = {"id": rid, "dir": d, "module": m.id, "module_version": m.version, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
            "user": project["user"], "values": vals,
            # Intent: inputs are always the user's own files; only settings have meaningful defaults.

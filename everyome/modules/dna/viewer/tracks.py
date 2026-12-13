@@ -50,14 +50,29 @@ def _attrs(text: str, gtf: bool) -> dict:
     return out
 
 
+RNA_KINDS = ("mRNA", "transcript", "ncRNA", "rRNA", "tRNA", "lnc_RNA", "snRNA", "snoRNA", "miRNA")
+# Lines that describe a whole sequence rather than a feature on it.
+WHOLE_SEQUENCE = ("region", "chromosome", "scaffold", "contig", "supercontig", "sequence_assembly")
+
+
+def _loose(f: list, a: dict, kind: str, start: int, end: int) -> dict:
+    """A feature with no gene above it, drawn as one block. RepeatMasker names it in Target "Motif:<family>"."""
+    m = re.search(r'Motif:([^"\s]+)', f[8])
+    name = a.get("Name") or (m.group(1) if m else "") or a.get("ID", "")
+    return {"id": a.get("ID") or name or kind, "seq": f[0], "start": start, "end": end, "strand": f[6], "name": name,
+            "type": kind, "product": a.get("product", ""), "exons": [(start, end)], "cds": [], "_tx": None}
+
+
 def read_genes(path: Path) -> tuple[dict[str, Intervals], dict]:
     """Genes per sequence, each with its exons and coding parts (from the gene's first transcript), and a summary.
 
     GFF3 genes are linked to transcripts by Parent and transcripts to exons and CDS the same way; GTF uses gene_id
-    and transcript_id. A file with only CDS lines (some bacterial annotations) gives one gene per CDS.
+    and transcript_id. A file with only CDS lines (some bacterial annotations) gives one gene per CDS. An RNA with
+    no parent gene is drawn as its own gene; a file with no genes at all (RepeatMasker GFF, motif or region lists)
+    draws each feature as a block.
     """
     gtf = bool(re.search(r"\.gtf(\.gz)?$", str(path), re.I))
-    genes, tx_gene, tx_parts, cds_only, types = {}, {}, {}, [], {}
+    genes, tx_gene, tx_parts, cds_only, types, loose = {}, {}, {}, [], {}, []
     with _open_text(path) as fh:
         for line in fh:
             if line.startswith("##FASTA"):
@@ -82,10 +97,16 @@ def read_genes(path: Path) -> tuple[dict[str, Intervals], dict]:
                 continue
             fid = a.get("ID", "")
             parents = [p for p in a.get("Parent", "").split(",") if p]
-            if kind in ("gene", "pseudogene", "ncRNA_gene"):
+            if kind in RNA_KINDS and not parents:
+                # Intent: an RNA with no gene above it (tRNAscan-SE, Infernal, some merged files) is its own gene.
+                genes[fid or f"{kind}{len(genes) + 1}"] = _loose(f, a, kind, start, end)
+                if fid:
+                    tx_gene[fid] = fid
+                    tx_parts.setdefault(fid, {"exons": [], "cds": []})
+            elif kind in ("gene", "pseudogene", "ncRNA_gene"):
                 genes[fid] = {"id": fid, "seq": f[0], "start": start, "end": end, "strand": f[6], "name": a.get("Name") or a.get("gene", ""),
                               "type": a.get("biotype") or a.get("gene_biotype", ""), "product": a.get("product", ""), "exons": [], "cds": [], "_tx": None}
-            elif kind in ("mRNA", "transcript", "ncRNA", "rRNA", "tRNA", "lnc_RNA", "snRNA", "snoRNA", "miRNA") and parents:
+            elif kind in RNA_KINDS:
                 tx_gene[fid] = parents[0]
                 tx_parts.setdefault(fid, {"exons": [], "cds": []})
                 if a.get("product") and parents[0] in genes and not genes[parents[0]].get("product"):
@@ -96,6 +117,8 @@ def read_genes(path: Path) -> tuple[dict[str, Intervals], dict]:
                 if kind == "CDS":
                     cds_only.append({"id": a.get("ID") or a.get("locus_tag") or a.get("Name", ""), "seq": f[0], "start": start, "end": end, "strand": f[6],
                                      "name": a.get("Name") or a.get("gene", ""), "product": a.get("product", ""), "parents": parents})
+            elif not parents and kind not in WHOLE_SEQUENCE:
+                loose.append(_loose(f, a, kind, start, end))
     # Intent: draw each gene's first transcript; a CDS whose parent is the gene itself (some annotations skip mRNA) counts too.
     for tid, parts in tx_parts.items():
         gid = tx_gene.get(tid, tid)
@@ -107,6 +130,10 @@ def read_genes(path: Path) -> tuple[dict[str, Intervals], dict]:
     if not genes:
         for c in cds_only:
             genes[c["id"] or f"cds{len(genes) + 1}"] = {**c, "type": "CDS", "exons": [(c["start"], c["end"])], "cds": [(c["start"], c["end"])], "_tx": None}
+    if not genes:
+        # Intent: a file of plain features (RepeatMasker, motif hits, regions) draws each one as a block, not "none here".
+        for i, g in enumerate(loose):
+            genes[f"{g['id']}\t{i}"] = g
     by_seq: dict[str, list] = {}
     for g in genes.values():
         g.pop("_tx", None); g.pop("parents", None)
