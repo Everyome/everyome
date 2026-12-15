@@ -1,0 +1,99 @@
+# The lab book
+
+Everyome's lab book keeps your notes, protocols and results in projects and folders. Open it from **Lab book** in the
+top bar. Everything (reading, writing, editing) happens inside Everyome's page.
+
+## Three kinds of file
+
+- **Entry**: a dated record of what you did. **New entry** in any folder.
+- **Protocol**: a reusable method, numbered by version (every save makes a new version). **New protocol** in any
+  folder; **All protocols** in the sidebar lists them. Add one to an entry with the 📋 button (or **Use in a new
+  entry** on the protocol): the entry links to the protocol *and keeps a copy of the version used*, so later changes
+  to the protocol never change old entries. Each protocol lists the entries that used it, and which version.
+- **Daily log**: one running log per project, for day-to-day notes and end-of-day summaries. **Add to today** puts a
+  note, stamped with the time and who added it, into today's section; each new day gets its own section at the top.
+
+## Writing
+
+The editor works like a word processor: paragraph styles (title, heading, quote, code), font, size, bold, italic,
+underline, strikethrough, superscript and subscript, text colour, highlight, alignment, bulleted, numbered and tick-box
+lists, links, and lines. Keyboard shortcuts work as usual (⌘B, ⌘I, ⌘U, ⌘Z, ⌘S to save; Tab indents a list or moves
+to the next table cell).
+
+- **Tables** (▦): choose rows and columns; while the cursor is in a table, a bar offers rows, columns, cell shading
+  and delete.
+- **Plate maps** (⠿): 6, 12, 24, 48, 96 or 384 wells. Pick a group (sample, controls, NTC, standard, or your own, each
+  with a colour), type a label, then click or drag across wells, or click a row letter or column number to fill it.
+  Labels can number themselves (Male 1, Male 2…). The legend is drawn from the groups used. Click a plate in the editor
+  to change it.
+- **Images and files** (📎): or paste a screenshot, or drag a file onto the page. They are saved next to the entry.
+
+## Printing
+
+**Print or save as PDF** on any entry, protocol or daily log prints just the document, without Everyome's menus and
+buttons, keeping plate-map colours, shading and highlights. Protocol copies inside an entry are opened out, so the paper
+shows the version that was used. A line at the bottom gives the date printed, the file, and for protocols the version.
+Choose "Save as PDF" in the print dialog for a PDF.
+
+## How it is kept
+
+Every entry, protocol and log is an HTML file, so the lab book stays readable (and backed up) without Everyome; each
+file opens in any web browser:
+
+```
+<lab book folder>/
+  Nematostella genome/                      a project (top-level folder)
+    daily-log.html                          the project's daily log
+    PCR/                                    folders inside it, any depth
+      2026-12-15_sex-candidate-pcr.html     one entry or protocol
+      2026-12-15_sex-candidate-pcr_files/   its attachments (gel images, PDFs)
+  .history/                                 every earlier version of every file
+```
+
+The folder is `~/Everyome/notebook` unless you choose another under **Settings → General**. A synced or shared folder
+(OneDrive, a lab share) keeps it backed up and lets the lab read it. Every save keeps the version before it, so
+nothing is lost; open **Earlier versions** to see them. Entries made before the editor existed were Markdown (`.md`);
+they open as they are and become `.html` the first time they are saved.
+
+## What can add entries
+
+- **You**, with **New entry**, **New protocol** or **Add to today**.
+- **Every analysis**: its **Record and write-up** page has **Add to lab book**, which files the run's protocol and
+  methods draft as an entry linked to the run.
+- **AI assistants**, through the lab book's MCP server (below). For example, at the end of a day's work you can ask
+  Claude to add a summary of what you did and what is planned to the project's daily log.
+
+## Connecting Claude (MCP)
+
+The `everyome-notebook-mcp` command, installed with Everyome, lets MCP clients such as Claude Code and Claude Desktop
+see your projects, read and search entries, add entries and protocols, add to existing entries, and add to a
+project's daily log. Assistants write Markdown, which becomes formatted text in the lab book. It can't delete anything.
+What it adds is marked with where it came from, and keeps version history like anything else.
+
+Claude Code:
+
+```bash
+claude mcp add everyome-notebook -- "$(dirname "$(which everyome)")/everyome-notebook-mcp"
+```
+
+Claude Desktop: add to its `claude_desktop_config.json` under `mcpServers`:
+
+```json
+"everyome-notebook": { "command": "/full/path/to/everyome-notebook-mcp" }
+```
+
+Then ask, for example: "Add a summary of today's work to the daily log of the Nematostella genome project in my
+Everyome lab book."
+Don't put passwords, keys, or personal or patient data in entries.
+
+Chat assistants that run only in a web browser can't reach your computer; copy their text into a new entry instead.
+
+## Benchling
+
+Any entry can go to Benchling:
+- **Copy for Benchling** copies the entry as formatted text (tables, plate maps and colours included); paste it into
+  a new Benchling entry. Works with every
+  Benchling account, including free ones.
+- **Send to Benchling** appears once you have signed in under **Settings → Benchling**; this needs an institutional
+  Benchling account that allows apps (see `docs/BENCHLING.md`).
+- Primer design also saves `benchling_oligos.csv` (Name, Bases) for Benchling's spreadsheet import.

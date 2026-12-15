@@ -85,8 +85,17 @@ def title(pg):
     return pg.locator("#page h1").inner_text()
 
 
+def area(pg, label):
+    """Switch area with the top bar (Home, Lab book, Analysis, Settings) and wait for its page."""
+    pg.locator("#areas button").filter(has_text=label).click()
+    pg.locator("#areas button[aria-current=page]").filter(has_text=label).wait_for()
+    pg.wait_for_selector("#page h1")
+
+
 def side(pg, label):
     """Click a step in the left-hand list, as a person would, and wait for its page to be drawn."""
+    if pg.locator("body[data-area=analysis]").count() == 0:
+        area(pg, "Analysis")  # Intent: analysis steps live in the Analysis area's sidebar.
     pg.locator("#side button").filter(has_text=label).first.click()
     pg.locator("#side button[aria-current=page]").filter(has_text=label).wait_for()
     pg.wait_for_selector("#page h1")
@@ -115,8 +124,10 @@ def test_every_module_page_opens_without_errors(page):
             page.locator(f"[data-go='playground:{m['id']}']").click()
             page.wait_for_selector("#page h1")
             page.wait_for_timeout(300)  # Intent: let the playground's first toy analysis run.
-    for label in ("Home", "Connect", "Project", SETTINGS):
+    for label in ("Overview", "Connect", "Project", SETTINGS):
         side(page, label)
+    for label in ("Home", "Lab book", "Settings", "Analysis"):
+        area(page, label)
     page.wait_for_timeout(300)
     assert page.errors == []
 
@@ -194,3 +205,93 @@ def test_quit_stops_the_app(browser, tmp_path):
     finally:
         if p.poll() is None:
             _stop_app(p)
+
+
+def test_lab_book_project_entry_and_history(page):
+    """Make a project, write an entry in the word-processor editor (bold, checklist, table, plate map), edit it, open
+    its earlier versions, add to the daily log, and use a protocol in an entry, with no page errors."""
+    area(page, "Lab book")
+    page.locator("#nbproj, #nbnewproj").first.click()
+    page.locator("#nbfname").fill(f"Browser test {uuid.uuid4().hex[:6]}")
+    page.locator(".modal [data-v='1']").click()
+    page.locator("[data-new='entry']").click()
+    page.locator("#nbtitle").fill("First entry")
+    ed = page.locator("#nbpage")
+    ed.click()
+    page.keyboard.type("Plan ")
+    page.locator("[data-cmd='bold']").click()
+    page.keyboard.type("bold words")
+    page.locator("[data-cmd='bold']").click()
+    page.keyboard.press("Enter")
+    page.locator("[data-cmd='checklist']").click()
+    page.keyboard.type("run founders")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.locator("[data-cmd='table']").click()
+    page.locator(".modal [data-v='1']").click()
+    assert ed.locator("table").count() == 1
+    ed.locator("table td").first.click()
+    page.wait_for_selector("#nbtablebar:not([hidden])")
+    page.locator("[data-tb='colRight']").click()
+    assert ed.locator("table tr").first.locator("th,td").count() == 4
+    page.locator("[data-cmd='plate']").click()
+    page.locator("#pltitle").fill("PCR plate")
+    page.locator("#pllabel").fill("Male")
+    page.locator(".nbplate [data-well='A1']").click()
+    page.locator(".nbplate [data-well='A2']").click()
+    page.locator(".modal button", has_text="Add plate").click()
+    assert ed.locator("figure.nb-plate td", has_text="Male 2").count() == 1
+    page.locator("#nbsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'First entry'")
+    doc = page.locator("#nbsheet .nbdoc")
+    assert doc.locator("b", has_text="bold words").count() == 1 and doc.locator("ul.nb-check li").count() >= 1
+    assert doc.locator("figure.nb-plate").count() == 1 and doc.locator("table").count() == 2
+    page.locator("#nbedit").click()
+    ed.locator("p").first.click()  # Intent: not the middle of the page, where the plate map (its own dialog) is.
+    page.keyboard.press("End")
+    page.keyboard.type(" more")
+    # Quit with unsaved changes warns and offers to save first (Cancel here keeps the app running for the test).
+    page.locator("#quit").click()
+    page.wait_for_selector(".modal button:has-text('Save and quit')")
+    assert "changes that aren't saved" in page.locator(".modal").inner_text()
+    page.locator(".modal button", has_text="Cancel").click()
+    assert page.evaluate("async () => { await window.Everyome.unsaved().save(); return window.Everyome.unsaved(); }") is None
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbhist")
+    page.locator("#nbhist").click()
+    page.wait_for_selector(".modal details")
+    assert page.locator(".modal details").count() == 2  # the save offered by Quit, then Save
+    page.locator(".modal [data-v]").first.click()
+    # Printing shows just the document: no top bar, sidebar or buttons, and a printed-from line.
+    assert page.locator("#nbprint").is_visible()
+    page.emulate_media(media="print")
+    assert not page.locator(".topbar").is_visible() and not page.locator("#nbedit").is_visible()
+    assert page.locator(".nbprintonly").is_visible() and page.locator("#nbsheet figure.nb-plate").is_visible()
+    page.emulate_media(media="screen")
+    # The project's daily log: one section for today.
+    page.locator("#nbback").click()
+    page.locator("#nblogadd").click()
+    page.locator("#nbpage").click()
+    page.keyboard.type("Ran the founders PCR.")
+    page.locator("#nbsave").click()  # opens the log
+    page.wait_for_selector("#nbsheet section.nb-day")
+    assert "Ran the founders PCR." in page.locator("#nbsheet").inner_text()
+    # A protocol, then an entry that uses it (link + copy).
+    page.locator("#nbback").click()
+    page.locator("[data-new='protocol']").click()
+    page.locator("#nbtitle").fill("PCR protocol")
+    page.locator("#nbpage").click()
+    page.keyboard.type("Mix and cycle.")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbuse")
+    page.locator("#nbuse").click()
+    page.locator("#nbtitle").fill("Used the protocol")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbsheet details.nb-protocol")
+    page.locator("button.tag", has_text="Protocol: PCR protocol").click()
+    page.wait_for_selector("text=used version 1")
+    assert dialogs(page) == 0
+    area(page, "Home")
+    page.locator("[data-nbopen]").first.click()
+    page.wait_for_selector("#nbedit")
+    assert page.errors == []

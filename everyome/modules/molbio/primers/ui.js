@@ -95,7 +95,7 @@
     el.innerHTML = lede("Choose the pairs to order. Everyome saves every suggested pair, an order sheet and a GenBank file with the primers added as features.") +
       `<div class="card"><div class="label">Pairs to order</div><div class="chips">${info.pairs.map(p => `<button class="chip" data-n="${p.n}" aria-pressed="${p.n === (info.chosen || 1)}">Pair ${p.n} · ${p.product} bp</button>`).join("")}</div>
         <div class="row" style="margin-top:14px"><label class="field" style="margin:0;max-width:260px"><span>Name primers as</span><input type="text" id="pre" value="${esc(info.name)}"></label>
-        <button class="btn primary" id="go">Export</button></div><div id="files"></div>${guide("order")}</div>
+        <button class="btn primary" id="go">Export</button><button class="btn" id="tobl" hidden>Send primers to Benchling</button></div><div id="files"></div>${guide("order")}</div>
       <div class="row" style="margin-top:18px"><button class="btn" data-go="record">Record and write-up →</button></div>`;
     el.addEventListener("click", e => { const b = e.target.closest(".chip[data-n]"); if (b) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); });
     async function files() {
@@ -108,7 +108,11 @@
       if (!chosen.length) throw new Error("Choose at least one pair.");
       const r = await E.call("export", { chosen, prefix: $("#pre", el).value });
       await files(); toast(`Saved. Order sheet has ${r.order.length} primers.`, true);
+      // Intent: the exported order sheet can go straight to Benchling as DNA oligos (the user's choice, one click).
+      order = r.order; $("#tobl", el).hidden = false;
     });
+    let order = [];
+    $("#tobl", el).onclick = e => guarded(e.currentTarget, () => E.benchling.sendOligos(order.map(o => ({ name: o.name, sequence: o.sequence }))));
     files();
   }
 

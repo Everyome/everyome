@@ -15,16 +15,17 @@ import re
 import shlex
 import sys
 import threading
+import urllib.parse
 from pathlib import Path
 
 import httpx
 from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from everyome import __version__
 
-from . import community, demo, modules, pipelines, projects, records, runs, sessions, slurm, suites
+from . import benchling, community, demo, modules, notebook, pipelines, projects, records, runs, sessions, slurm, suites
 from .backends import LocalBackend, SSHBackend, describe_ssh_error
 from .session import TOKEN_HEADER, call_engine, load_engine, result_file
 
@@ -647,6 +648,271 @@ async def session_proxy(path: str, request: Request):
                                  headers={TOKEN_HEADER: S.session["token"], "content-type": request.headers.get("content-type", "application/json")})
     return Response(r.content, status_code=r.status_code, media_type=r.headers.get("content-type"),
                     headers={k: v for k, v in r.headers.items() if k.lower() == "content-disposition"})
+
+
+# ------------------------------------------------------------------ Benchling (sign in, send protocols and primers)
+# Intent: every route that changes something needs the x-everyome header. Another website can't add that header to a
+# request to this app (it would need CORS permission, which is never granted), so only Everyome's own page can send
+# things to Benchling or change the sign-in.
+_BL_PENDING: dict[str, str] = {}  # sign-in state -> the address Everyome was opened at, to come back to it
+
+
+def _bl_guard(request: Request):
+    if request.headers.get("x-everyome") != "benchling":
+        raise HTTPException(403, "Only Everyome's own page can do this.")
+
+
+def _bl_call(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except benchling.BenchlingError as e:
+        raise HTTPException(400, str(e))
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not reach Benchling. Check your internet connection.")
+
+
+def _bl_redirect_uri(request: Request) -> str:
+    # Intent: Benchling allows http://localhost:<port> for local tools (not 127.0.0.1), so the callback always uses it.
+    return f"http://localhost:{request.url.port or 8777}{benchling.CALLBACK_PATH}"
+
+
+@app.get("/api/benchling/status")
+def benchling_status(request: Request):
+    cfg = benchling.load_config()
+    return {"tenant": cfg.get("tenant"), "client_id": cfg.get("client_id"), "folder_id": cfg.get("folder_id"),
+            "folder_name": cfg.get("folder_name"), "configured": benchling.AUTH.configured(cfg),
+            "signed_in": benchling.AUTH.signed_in(cfg), "store": benchling.STORE.kind,
+            "redirect_uri": _bl_redirect_uri(request)}
+
+
+@app.post("/api/benchling/settings")
+def benchling_settings(request: Request, b: dict = Body(...)):
+    """Save the lab's Benchling App details. The client secret goes to the keychain, never to a file."""
+    _bl_guard(request)
+    cfg = benchling.load_config()
+    if b.get("forget"):
+        benchling.AUTH.forget(cfg)
+        benchling.save_config({})
+        return benchling_status(request)
+    tenant = _bl_call(benchling.clean_tenant, b.get("tenant", ""))
+    if cfg.get("tenant") and cfg["tenant"] != tenant:
+        benchling.AUTH.forget(cfg)  # Intent: a different Benchling means a different app and sign-in.
+        cfg = {}
+    client_id = str(b.get("client_id", "")).strip()
+    if not client_id:
+        raise HTTPException(400, "Paste the app's client ID.")
+    if b.get("client_secret"):
+        benchling.AUTH.set_secret(tenant, str(b["client_secret"]))
+    benchling.save_config({**cfg, "tenant": tenant, "client_id": client_id})
+    return benchling_status(request)
+
+
+@app.get("/api/benchling/signin")
+def benchling_signin(request: Request):
+    """Where the browser goes to sign in with Benchling (Benchling's own sign-in page)."""
+    cfg = benchling.load_config()
+    url = _bl_call(benchling.AUTH.authorize_url, cfg, _bl_redirect_uri(request))
+    state = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["state"][0]
+    # Intent: come back only to this computer's own address, whatever Host header arrived.
+    host = request.url.hostname if request.url.hostname in ("127.0.0.1", "localhost") else "127.0.0.1"
+    _BL_PENDING[state] = f"http://{host}:{request.url.port or 8777}"
+    return RedirectResponse(url, status_code=303)
+
+
+@app.get(benchling.CALLBACK_PATH)
+def benchling_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    """Benchling sends the browser back here after sign-in; swap the one-time code for tokens."""
+    back = _BL_PENDING.pop(state, None) or f"http://127.0.0.1:{request.url.port or 8777}"
+    note = "signed-in"
+    if error:
+        note = error
+    else:
+        try:
+            benchling.AUTH.finish(benchling.load_config(), code, state, _bl_redirect_uri(request))
+        except benchling.BenchlingError as e:
+            note = str(e)
+        except httpx.HTTPError:
+            note = "Could not reach Benchling."
+    return RedirectResponse(f"{back}/?benchling=" + urllib.parse.quote(note), status_code=303)
+
+
+@app.post("/api/benchling/signout")
+def benchling_signout(request: Request):
+    _bl_guard(request)
+    benchling.AUTH.sign_out(benchling.load_config())
+    return benchling_status(request)
+
+
+@app.get("/api/benchling/folders")
+def benchling_folders(q: str = ""):
+    return {"folders": _bl_call(benchling.folders, benchling.load_config(), q)}
+
+
+@app.post("/api/benchling/folder")
+def benchling_folder(request: Request, b: dict = Body(...)):
+    _bl_guard(request)
+    fid = str(b.get("id", "")).strip()
+    if not re.fullmatch(r"lib_[A-Za-z0-9]+", fid):
+        raise HTTPException(400, "Choose a folder from the list.")
+    benchling.save_config({**benchling.load_config(), "folder_id": fid, "folder_name": str(b.get("name", ""))[:200]})
+    return benchling_status(request)
+
+
+@app.post("/api/benchling/push/record")
+def benchling_push_record(request: Request):
+    """Send the open run's lab-book protocol to Benchling as a new notebook entry."""
+    _bl_guard(request)
+    _need_run()
+    text = _record_text("protocol.md")
+    if text is None:
+        raise HTTPException(400, "Build the record first.")
+    return _bl_call(benchling.push_entry, benchling.load_config(), text)
+
+
+@app.post("/api/benchling/push/markdown")
+def benchling_push_markdown(request: Request, b: dict = Body(...)):
+    """Send any Markdown protocol (for example one written outside Everyome) as a new notebook entry."""
+    _bl_guard(request)
+    text = str(b.get("text", ""))
+    if not text.strip():
+        raise HTTPException(400, "The file is empty.")
+    return _bl_call(benchling.push_entry, benchling.load_config(), text, b.get("name") or None)
+
+
+@app.post("/api/benchling/push/oligos")
+def benchling_push_oligos(request: Request, b: dict = Body(...)):
+    """Register primers (name and sequence) as DNA oligos in the chosen folder; existing ones are reused."""
+    _bl_guard(request)
+    rows = b.get("rows") or []
+    if not isinstance(rows, list):
+        raise HTTPException(400, "Send a list of primers.")
+    return {"oligos": _bl_call(benchling.push_oligos, benchling.load_config(), rows)}
+
+
+# ------------------------------------------------------------------ lab notebook (plain HTML files; see core/notebook.py)
+# Intent: as for Benchling, routes that change the notebook need a header only Everyome's own page can send.
+def _nb_guard(request: Request):
+    if request.headers.get("x-everyome") != "notebook":
+        raise HTTPException(403, "Only Everyome's own page can change the notebook.")
+
+
+def _nb(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except notebook.NotebookError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"Could not use the notebook folder: {e.strerror or e}")
+
+
+@app.get("/api/notebook")
+def notebook_tree():
+    return {"root": str(_nb(notebook.root)), "tree": _nb(notebook.tree)}
+
+
+@app.post("/api/notebook/root")
+def notebook_root(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    _nb(notebook.set_root, str(b.get("path", "")))
+    return notebook_tree()
+
+
+@app.post("/api/notebook/folder")
+def notebook_folder(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return {"path": _nb(notebook.make_folder, str(b.get("parent", "")), str(b.get("name", ""))), **notebook_tree()}
+
+
+@app.get("/api/notebook/entries")
+def notebook_entries(folder: str = "", q: str = "", kind: str = ""):
+    if q.strip():
+        return {"entries": _nb(notebook.search, q, folder)}
+    # Intent: a folder lists what it holds; the whole lab book (or one kind, such as protocols) lists everything.
+    return {"entries": _nb(notebook.list_entries, folder, not folder, kind if kind in notebook.KINDS else "")}
+
+
+@app.get("/api/notebook/entry")
+def notebook_entry(path: str):
+    return _nb(notebook.read, path)
+
+
+@app.post("/api/notebook/entry")
+def notebook_create(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    html = b.get("html")
+    return _nb(notebook.create, str(b.get("folder", "")), str(b.get("title", "")), str(b.get("body", "")),
+               html=None if html is None else str(html), kind=str(b.get("type") or "entry"), tags=b.get("tags") or [],
+               source="everyome")
+
+
+@app.post("/api/notebook/entry/update")
+def notebook_update(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    html, body = b.get("html"), b.get("body")
+    return _nb(notebook.update, str(b.get("path", "")), html=None if html is None else str(html),
+               body=None if body is None else str(body), title=b.get("title"), tags=b.get("tags"))
+
+
+@app.post("/api/notebook/entry/move")
+def notebook_move(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return _nb(notebook.move, str(b.get("path", "")), str(b.get("folder", "")))
+
+
+@app.get("/api/notebook/history")
+def notebook_history(path: str):
+    return {"versions": _nb(notebook.history, path)}
+
+
+@app.post("/api/notebook/attach")
+async def notebook_attach(request: Request, path: str, file: UploadFile = File(...)):
+    _nb_guard(request)
+    return _nb(notebook.attach, path, file.filename or "file", await file.read())
+
+
+@app.get("/api/notebook/file")
+def notebook_file(path: str, name: str):
+    return FileResponse(_nb(notebook.attachment_file, path, name))
+
+
+@app.get("/api/notebook/protocols")
+def notebook_protocols():
+    return {"protocols": _nb(notebook.protocols)}
+
+
+@app.get("/api/notebook/protocol-block")
+def notebook_protocol_block(path: str):
+    """A protocol as it is now, ready to go into an entry (a link plus a copy of the version used)."""
+    return _nb(notebook.protocol_block, path)
+
+
+@app.post("/api/notebook/log")
+def notebook_log(request: Request, b: dict = Body(...)):
+    """Add a note to today's section of a project's daily log."""
+    _nb_guard(request)
+    html = b.get("html")
+    return _nb(notebook.log_add, str(b.get("project", "")), str(b.get("text", "")),
+               html=None if html is None else str(html), source="everyome")
+
+
+@app.post("/api/notebook/from-run")
+def notebook_from_run(request: Request, b: dict = Body(...)):
+    """File the open run's lab-book protocol (and methods draft) as a notebook entry, linked to the run."""
+    _nb_guard(request)
+    r = _need_run()
+    proto = _record_text("protocol.md")
+    if proto is None:
+        raise HTTPException(400, "Build the record first.")
+    methods = _record_text("methods_edited.md") or _record_text("methods.md")
+    lines = proto.splitlines()
+    title = str(b.get("title") or "").strip() or (lines[0].lstrip("# ").strip() if lines and lines[0].startswith("#") else r["id"])
+    body = "\n".join(lines[1:] if lines and lines[0].startswith("#") else lines).strip()
+    if methods and b.get("methods", True):
+        body += "\n\n## Methods (draft)\n\n" + methods.strip()
+    link = {"type": "run", "run": r["id"], "module": r.get("module"), "project": (S.project or {}).get("name"),
+            "dir": r.get("dir"), "where": S.backend.label if S.backend else None}
+    return _nb(notebook.create, str(b.get("folder", "")), title, body, tags=[r.get("module", "")], links=[link],
+               source=f"everyome:{r.get('module', '')}")
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")

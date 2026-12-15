@@ -65,11 +65,24 @@ async function openRun() {
 }
 const runDone = () => !!ST.state?.run?.done || (ST.state?.run && !hasBatch(curModule()));
 
+// Intent: Everyome has four areas; the top bar switches between them and the sidebar shows only the current one.
+const AREAS = [["home", "Home"], ["notebook", "Lab book"], ["analysis", "Analysis"], ["prefs", "Settings"]];
+function areaOf(id) {
+  if (id === "home") return "home";
+  if (id === "notebook") return "notebook";
+  if (["prefs", "benchling"].includes(id)) return "prefs";
+  return "analysis";
+}
+// Other scripts (the lab book) draw their own sidebar for their area.
+const SIDES = {};
+
 function pages() {
   const s = ST.state || {}, m = curModule();
+  if (areaOf(ST.page) === "prefs") return [{ group: "Settings", medal: "✦", items: [
+    { id: "prefs", title: "General", ok: true, done: false }, { id: "benchling", title: "Benchling", ok: true, done: false }] }];
   const groups = [
-    { group: "Get started", medal: "✦", items: [
-      { id: "home", title: "Home", ok: true, done: false },
+    { group: "Set up", medal: "✦", items: [
+      { id: "analysis", title: "Overview", ok: true, done: false },
       { id: "connect", title: "Connect", ok: true, done: s.connected },
       { id: "project", title: "Project", ok: s.connected, done: !!s.project }] },
     { group: "Analyses", medal: "I", items: [
@@ -87,6 +100,11 @@ function pages() {
 }
 
 function renderSide() {
+  const area = areaOf(ST.page);
+  document.body.dataset.area = area;
+  $$("#areas button").forEach(b => b.setAttribute("aria-current", b.dataset.go === area ? "page" : "false"));
+  if (area === "home") { $("#side").innerHTML = ""; return; }
+  if (SIDES[area]) { SIDES[area]($("#side")); return; }
   $("#side").innerHTML = pages().map(g => `<div class="grp"><span class="medal" aria-hidden="true">${g.medal}</span><span class="label">${esc(g.group)}</span></div>
     <ol>${g.items.map(p => `<li><button data-page="${p.id}" ${p.ok ? "" : "disabled"} ${ST.page === p.id ? 'aria-current="page"' : ""}>
       ${esc(p.title)}${p.done ? '<span class="tick" aria-label="done">✓</span>' : ""}</button></li>`).join("")}</ol>`).join("") +
@@ -114,6 +132,8 @@ async function refreshState() {
 }
 
 async function go(id) {
+  // Intent: a page with unsaved work (the lab book editor) can ask before it is left.
+  if (window.Everyome?.leaveGuard && !window.Everyome.leaveGuard(id)) return;
   clearTimers(); ST.page = id; renderSide();
   // Intent: a fresh page element on every visit. Views attach their click handlers to it; emptying and reusing the
   // old one kept every earlier visit's handlers, so one Browse click opened a file dialog per visit.
@@ -630,7 +650,7 @@ VIEWS.modules = async el => {
   el.innerHTML = head("I", "Analyses", "Choose an analysis",
     "Each analysis is a module with its own settings, manual and demo data. Every setting can be changed; the defaults are a sensible place to start.") +
     suites.map(su => `<h2>${esc(su.name)}</h2><div class="grid g2">${r.modules.filter(m => m.suite === su.id).map(moduleCard).join("")}</div>`).join("") +
-    `<p class="small" style="margin-top:18px">More suites are on the way. <button class="btn small" data-go="home">See all suites</button></p>` +
+    `<p class="small" style="margin-top:18px">More suites are on the way. <button class="btn small" data-go="analysis">See all suites</button></p>` +
     (r.problems.length ? `<h2>Modules that could not load</h2>${r.problems.map(p => `<div class="notice warn mono small">${esc(p)}</div>`).join("")}` : "") +
     `<p class="small muted" style="margin-top:22px">${r.community ? "Community modules are on: those marked <i>Community · reviewed</i> were checked and signed by the registry's reviewers."
       : "Community modules are switched off in this version."}${r.modules.some(m => m.source === "unreviewed") ? " Modules marked <i>Unreviewed</i> come from your own folder (EVERYOME_DEV_MODULES)." : ""}</p>`;
@@ -638,20 +658,13 @@ VIEWS.modules = async el => {
 };
 
 // ------------------------------------------------------------------ home and suites
-VIEWS.home = async el => {
+VIEWS.analysis = async el => {
   const cat = ST.suites, A = ST.answers;
   const chips = (list, key) => `<div class="chips" role="group">${list.map(x => `<button type="button" class="chip" data-${key}="${esc(x.id)}" aria-pressed="${A[key === "d" ? "data" : "aims"].includes(x.id)}">${esc(x.label)}</button>`).join("")}</div>`;
-  el.innerHTML = `<div class="hero"><svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">${ringsMark(COL.gold, COL.ox)}</svg><div class="label">Welcome to Everyome</div><h1>Every -ome, for everyone.</h1>
-      <p class="lede">Everyome helps biologists analyse omics data without writing code. Choose an analysis, point it at your data,
-      and Everyome runs it for you, explains what each result means, and keeps a record of exactly what was done.</p>
-      <div class="grid g4 points">
-        <div><div class="label">Simple to start</div><p>Step-by-step pages with sensible defaults.</p></div>
-        <div><div class="label">Nothing hidden</div><p>Every setting can be seen and changed, with a plain explanation.</p></div>
-        <div><div class="label">Learn as you go</div><p>Manuals, demo data and guides to reading your results.</p></div>
-        <div><div class="label">Your data stays yours</div><p>Runs on your own computer or cluster account. Free and open source.</p></div>
-      </div>
-      <div class="row" style="margin-top:20px"><button class="btn primary" data-go="${ST.state.connected ? (ST.state.project ? "modules" : "project") : "connect"}">${ST.state.connected ? "Continue →" : "Get started →"}</button>
-        <button class="btn" id="tofind">Not sure where to start?</button></div></div>
+  el.innerHTML = head("I", "Analysis", "Analyse your data",
+      "Choose an analysis, point it at your data, and Everyome runs it for you, explains what each result means, and keeps a record of exactly what was done.") +
+    `<div class="row" style="margin-bottom:8px"><button class="btn primary" data-go="${ST.state.connected ? (ST.state.project ? "modules" : "project") : "connect"}">${ST.state.connected ? "Continue →" : "Get started →"}</button>
+        <button class="btn" id="tofind">Not sure where to start?</button></div>
     <h2>Suites</h2>
     <div class="grid g4">${cat.suites.map(su => `<button class="suitebox" data-suite="${esc(su.id)}"><h3>${esc(su.name)}</h3><p>${esc(su.blurb)}</p>
       <span class="tag${su.ready ? " ready" : ""}">${su.ready ? "Ready to use" : "In progress"}</span></button>`).join("")}</div>
@@ -680,8 +693,47 @@ VIEWS.home = async el => {
   });
   $("#tofind", el).onclick = () => $("#find", el).scrollIntoView({ behavior: "smooth" });
   $("#suggest", el).onclick = e => guarded(e.currentTarget, async () => { await show(); if (!A.data.length && !A.aims.length) toast("Choose your data type or an aim first."); });
-  $("#clear", el).onclick = () => { A.data = []; A.aims = []; go("home"); };
+  $("#clear", el).onclick = () => { A.data = []; A.aims = []; go("analysis"); };
   if (A.data.length || A.aims.length) await show();
+};
+
+// Home: the four areas as big choices, and the latest lab book entries.
+VIEWS.home = async el => {
+  const card = (go_, label, title, text) => `<button class="choice areabox" data-go="${go_}"><div class="label">${label}</div><h3>${title}</h3><p>${text}</p></button>`;
+  el.innerHTML = `<div class="hero"><svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">${ringsMark(COL.gold, COL.ox)}</svg><div class="label">Welcome to Everyome</div><h1>Every -ome, for everyone.</h1>
+      <p class="lede">A free, open lab book and omics analysis platform for biologists. Keep your notes, protocols and results in one place,
+      and analyse your data without writing code.</p></div>
+    <div class="grid g3">
+      ${card("notebook", "Write it down", "Lab book", "Your notebook: projects and folders of dated entries, protocols and results. Every analysis can add its record here, and so can AI assistants such as Claude.")}
+      ${card("analysis", "Analyse", "Analysis", "Choose an analysis, point it at your data, and Everyome runs it on this computer or your cluster, explains the results and records what was done.")}
+      ${card("prefs", "Set up", "Settings", "Where your lab book is kept, and links to other tools such as Benchling.")}
+    </div>
+    <h2>Recent lab book entries</h2><div id="recent"><p class="small muted">Loading…</p></div>
+    <p class="small muted" style="margin-top:28px">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
+  try {
+    const r = (await api("/api/notebook/entries")).entries.slice(0, 6);
+    $("#recent", el).innerHTML = r.length ? `<div class="grid g3">${r.map(e => `<button class="choice" data-nbopen="${esc(e.path)}"><div class="label">${esc(e.date)} · ${esc(e.path.split("/")[0])}</div>
+        <h3>${esc(e.title)}</h3><p class="small">${esc(e.preview)}</p></button>`).join("")}</div>`
+      : `<div class="empty">No entries yet. <button class="btn small" data-go="notebook">Open the lab book</button></div>`;
+  } catch (e) { $("#recent", el).innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+};
+
+// Settings: where the lab book lives, and the connections to other tools.
+VIEWS.prefs = async el => {
+  const nb = await api("/api/notebook"), bl = await api("/api/benchling/status");
+  el.innerHTML = head("✦", "Settings", "General", "Where Everyome keeps your lab book, and its links to other tools.") +
+    `<h2>Lab book folder</h2><div class="card"><p>Entries are plain Markdown files in this folder, one per entry, with every earlier version kept in <code>.history</code>.
+      A synced or shared folder (OneDrive, a lab share) keeps it backed up and lets the lab read it.</p>
+      <div class="pathrow"><input type="text" class="mono" id="nbroot" value="${esc(nb.root)}" aria-label="Lab book folder"><button class="btn primary small" id="nbsave">Use this folder</button></div>
+      <small class="muted">Changing it doesn't move existing entries; move the folder yourself first if you want them to come along.</small></div>
+    <h2>Benchling</h2><div class="card"><p>${bl.signed_in ? `Signed in to <b>${esc(bl.tenant)}.benchling.com</b>.` : bl.configured ? "Set up, not signed in." : "Not set up. Sending to Benchling needs an institutional (paid) Benchling account; with a free account, use <b>Copy for Benchling</b> on any entry or record instead."}</p>
+      <div class="row"><button class="btn small" data-go="benchling">Benchling settings</button></div></div>
+    <h2>Analyses</h2><div class="card"><p>${ST.state.connected ? `Connected to <b>${esc(ST.state.label)}</b>.` : "Not connected to a computer or cluster yet."}</p>
+      <div class="row"><button class="btn small" data-go="connect">Connection</button></div></div>`;
+  $("#nbsave", el).onclick = e => guarded(e.currentTarget, async () => {
+    await api("/api/notebook/root", { method: "POST", body: { path: $("#nbroot", el).value.trim() }, headers: { "x-everyome": "notebook" } });
+    toast("The lab book now lives in that folder.", true);
+  });
 };
 
 async function suitePage(el, id) {
@@ -691,7 +743,7 @@ async function suitePage(el, id) {
       : `<div class="notice"><b>Tools for the ${esc(su.name)} suite are being built.</b> Everyome adds analyses one at a time, each with its own manual,
         demo data and guides to reading the results, so nothing arrives half-finished. The tools planned for this suite are listed below.</div>
         <p>In the meantime, the <b>Getting started</b> suite has a small worked example that shows how every Everyome analysis runs.</p>
-        <div class="row" style="margin:14px 0 6px"><button class="btn primary" data-go="suite:tutorial">Try the worked example →</button><button class="btn" data-go="home">Back to all suites</button></div>`) +
+        <div class="row" style="margin:14px 0 6px"><button class="btn primary" data-go="suite:tutorial">Try the worked example →</button><button class="btn" data-go="analysis">Back to all suites</button></div>`) +
     (planned.length ? `<h2>${ready.length ? "Also planned" : "Planned tools"}</h2><div class="card"><ul class="checks">${planned.map(t =>
       `<li><span class="muted">○</span><div>${esc(t.name)} <span class="tag">In progress</span></div></li>`).join("")}</ul></div>` : "");
   wireModuleCards(el);
@@ -886,6 +938,8 @@ VIEWS.session = async el => {
 VIEWS.record = async el => {
   const run = ST.state.run, m = curModule();
   let r = await api("/api/run/record");
+  // Intent: offer "Send to Benchling" only to people signed in to an institutional Benchling; everyone gets "Copy for Benchling".
+  ST.blSignedIn = (await api("/api/benchling/status").catch(() => ({}))).signed_in;
   const file = n => `/api/run/record/file?name=${encodeURIComponent(n)}`;
   el.innerHTML = head("✎", m.name, "Record and write-up",
     "Everything about this run in one place: a lab-book protocol, a draft methods section to edit, the references, and what you need to repeat it.") +
@@ -897,7 +951,7 @@ VIEWS.record = async el => {
     if (!r.exists) { $("#body", el).innerHTML = `<div class="empty">Build the record to see the protocol, methods and references.</div>`; return; }
     $("#body", el).innerHTML = `
       <h2>Lab-book protocol</h2><div class="row" style="margin-bottom:10px"><a class="btn small" href="${file("protocol.md")}" download>Download (Markdown)</a><button class="btn small" id="print">Print or save as PDF</button>
-        <a class="btn small" href="${file("record.json")}" download>Full record (JSON)</a></div>
+        <a class="btn small" href="${file("record.json")}" download>Full record (JSON)</a><button class="btn small" id="tonb">Add to lab book</button><button class="btn small" id="tocopy">Copy for Benchling</button>${ST.blSignedIn ? '<button class="btn small" id="tobl">Send to Benchling</button>' : ""}</div>
       <div class="card manual" id="proto">${md(r.protocol || "")}</div>
       <h2>Methods</h2><p class="small">A draft written from the record. Edit it for your paper; your version is saved next to the draft, which is kept.${r.methods_edited ? ' <b>Showing your edited version.</b>' : ""}</p>
       <textarea id="meth" rows="14" style="width:100%;font:15px/1.6 var(--body);padding:12px;background:var(--bone);border:1px solid var(--rule);color:var(--ink)" aria-label="Methods text">${esc(r.methods || "")}</textarea>
@@ -910,6 +964,9 @@ VIEWS.record = async el => {
 python -m everyome.core.rerun ${esc(r.dir)}/rerun /path/to/new/run/folder --session   # after its jobs finish</pre>
         <p class="small muted">Leave out <code>--submit</code> first to read the job scripts without sending them. The repeat gets its own folder; this run is never changed.</p></div>`;
     $("#print", el).onclick = () => { const w = window.open("", "_blank"); w.document.write(`<!doctype html><title>${esc(run.id)} protocol</title><style>body{font:15px/1.55 Georgia,serif;max-width:900px;margin:30px auto;color:#111}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #bbb;padding:4px 6px;text-align:left;font-size:13px}code{font-size:12px}</style>${$("#proto", el).innerHTML}`); w.document.close(); w.focus(); w.print(); };
+    if ($("#tobl", el)) $("#tobl", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.benchling.sendRecord());
+    $("#tonb", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.notebook.addRun());
+    $("#tocopy", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.notebook.copyForBenchling(r.protocol || ""));
     $("#msave", el).onclick = e => guarded(e.currentTarget, async () => { await api("/api/run/methods", { method: "POST", body: { text: $("#meth", el).value } }); r = await api("/api/run/record"); draw(); toast("Your methods text is saved.", true); });
     $("#mreset", el).onclick = e => guarded(e.currentTarget, async () => { r = await api("/api/run/methods/reset", { method: "POST" }); draw(); toast("Back to the generated draft.", true); });
     $("#mcopy", el).onclick = () => navigator.clipboard.writeText($("#meth", el).value).then(() => toast("Copied.", true));
@@ -1035,11 +1092,20 @@ async function initThemes() {
 // ------------------------------------------------------------------ quit
 // Intent: started from the icon there is no terminal to press Ctrl+C in, so the app can stop itself.
 $("#quit").onclick = async () => {
+  // Intent: work not yet saved (the lab book editor) is offered a save first, so quitting never loses it silently.
+  const pending = window.Everyome.unsaved?.();
   const ok = await modal("Quit Everyome",
-    `<p>This stops Everyome on this computer. Your projects are saved, and jobs already submitted to a cluster keep running.
+    (pending ? `<div class="notice warn"><p><b>You have changes that aren't saved</b> in ${esc(pending.what)}. Quitting without saving loses them.</p></div>` : "") +
+    `<p>This stops Everyome on this computer. Your projects and lab book are saved, and jobs already submitted to a cluster keep running.
       A live session stops itself after an hour with no activity.</p><p>To start Everyome again, open its icon.</p>`,
-    [{ text: "Cancel", value: false }, { text: "Quit Everyome", value: true, primary: true }]);
+    pending ? [{ text: "Cancel", value: false }, { text: "Quit without saving", value: "discard" }, { text: "Save and quit", value: "save", primary: true }]
+      : [{ text: "Cancel", value: false }, { text: "Quit Everyome", value: true, primary: true }]);
   if (!ok) return;
+  if (ok === "save") {
+    try { await pending.save(); }
+    catch (e) { toast(`Not saved, so Everyome is still running: ${e.message}`); return; }
+  }
+  if (ok === "discard") pending.discard();
   try { await api("/api/quit", { method: "POST", headers: { "x-everyome": "quit" } }); }
   catch (e) { toast(e.message); return; }
   document.body.innerHTML = `<main class="stopped"><h1>Everyome has stopped</h1>

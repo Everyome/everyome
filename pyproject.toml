@@ -66,6 +66,7 @@ Acknowledgements = "https://github.com/Everyome/everyome/blob/main/ACKNOWLEDGEME
 
 [project.scripts]
 everyome = "everyome.__main__:main"
+everyome-notebook-mcp = "everyome.notebook_mcp:main"
 
 [tool.setuptools.dynamic]
 # Intent: one place for the version number (everyome/__init__.py).
