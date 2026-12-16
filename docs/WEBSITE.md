@@ -5,7 +5,7 @@ The project website is one static page, published by GitHub Pages from this repo
 | File | What |
 |---|---|
 | `site/index.html`, `site/style.css` | The page, in House Style 1: Creation (light and dark follow the reader's system) |
-| `site/CNAME` | The custom domain, `everyome.app` |
+| `site/CNAME` | The custom domain, `everyome.app`, kept for reference; with Actions deploys GitHub takes the domain from **Settings → Pages → Custom domain** (set 2026-12-16) |
 | `site/build.sh` | Assembles `_site/`: the page with `{{VERSION}}` filled in from `everyome/__init__.py`, the logo from `docs/brand/`, the favicon and fonts from `everyome/static/`, and `install.sh` |
 | `.github/workflows/pages.yml` | Builds and publishes on every push to `main` |
 
@@ -20,8 +20,8 @@ bash site/build.sh /tmp/everyome-site && python -m http.server -d /tmp/everyome-
 
 ## One-time setup
 
-1. GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**. After the first deploy, under
-   **Custom domain** check it reads `everyome.app`, then tick **Enforce HTTPS** once the certificate is issued.
+1. GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and **Custom domain:
+   `everyome.app`** (both done 2026-12-16). Tick **Enforce HTTPS** once the certificate is issued.
 2. DNS (Cloudflare, zone `everyome.app`). Set each record to **DNS only** (grey cloud) so GitHub can issue the
    certificate; `.app` domains only work over HTTPS.
 
