@@ -60,6 +60,7 @@ current when decisions change.
 | `design/themes/` | 68 cnidarian themes; `python design/themes/export_app_themes.py` regenerates `everyome/static/themes.json` |
 | `tests/` | Manifest, Slurm naming, and an end-to-end demo flow (real session process) |
 | `docs/PLAN.md` | Design plan and phases |
+| `site/`, `.github/workflows/pages.yml` | everyome.app: one static page built by `site/build.sh` (logo, fonts, install.sh and version from the repo) and published by GitHub Pages on every push to main; setup and DNS in `docs/WEBSITE.md` |
 
 The source for porting is SPLiTscape in `~/Desktop/helomics` (`app/splitscape_app/`).
 

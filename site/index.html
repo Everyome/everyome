@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- Intent: the everyome.app home page. One static page; site/build.sh adds the logo, fonts, favicon and install.sh
+     from the repository and fills in {{VERSION}}, so nothing here needs editing at a release. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Everyome · every -ome, for everyone</title>
+  <meta name="description" content="Free, open-source omics analysis with a simple point-and-click interface and every setting in reach. Runs on your computer or your own Slurm cluster.">
+  <link rel="canonical" href="https://everyome.app/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:title" content="Everyome">
+  <meta property="og:description" content="Every -ome, for everyone. Omics analysis with a simple GUI and every setting in reach.">
+  <meta property="og:url" content="https://everyome.app/">
+  <meta property="og:image" content="https://everyome.app/brand/everyome_social_preview_1280x640.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="./" class="wordmark" aria-label="Everyome home">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="brand/everyome_wide_dark.svg">
+        <img src="brand/everyome_wide_light.svg" alt="Everyome" height="44">
+      </picture>
+    </a>
+    <nav>
+      <a href="#suites">Analyses</a>
+      <a href="#install">Install</a>
+      <a href="#cite">Cite</a>
+      <a href="https://github.com/Everyome/everyome">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="brand/everyome_stacked-tagline_dark.svg">
+        <img src="brand/everyome_stacked-tagline_light.svg" alt="Everyome: free, open, for everyone. Learn as you explore." class="hero-logo">
+      </picture>
+      <p class="lede">A free, open-source platform for omics analysis. Point and click through every step, with every
+        setting visible and editable. It runs on your own computer or on your own Slurm cluster account over SSH, so
+        your data stays where it is.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Install Everyome</a>
+        <a class="btn" href="https://github.com/Everyome/everyome">View on GitHub</a>
+      </div>
+      <p class="small">Version {{VERSION}} · early release · macOS and Linux · GPL-3.0</p>
+    </section>
+
+    <section class="pillars">
+      <div><h3>Every setting in reach</h3><p>Simple forms for the usual choices; open any step to see and change
+        exactly what runs, down to the job scripts before you submit them.</p></div>
+      <div><h3>Your data stays put</h3><p>Analyses run on your computer or on your cluster account. Everyome ships the
+        pipelines it runs, so the cluster never downloads code.</p></div>
+      <div><h3>Learn as you explore</h3><p>Every module has a manual, a playground with toy data and "how to read this"
+        guides beside its charts.</p></div>
+      <div><h3>A record of every run</h3><p>Each run gets a lab-book protocol, a draft methods section, its references
+        and a bundle that repeats it exactly.</p></div>
+    </section>
+
+    <section id="suites">
+      <h2>Analyses</h2>
+      <p class="sub">Seven suites, each with at least one ready tool. Pipelines come from nf-core and other open-source
+        projects, run as their authors released them.</p>
+      <div class="suites">
+        <article><h3>DNA</h3><ul>
+          <li>Genome assembly (PacBio, Nanopore, Illumina)</li><li>Bacterial assembly and annotation</li>
+          <li>Genome annotation (Helixer)</li><li>Variant and mutation calling</li>
+          <li>Chromatin accessibility (ATAC-seq)</li><li>3D genome (Hi-C)</li><li>Genome viewer</li></ul></article>
+        <article><h3>RNA</h3><ul>
+          <li>Bulk RNA-seq differential expression</li><li>RNA abundance</li><li>Translation (Ribo-seq)</li></ul></article>
+        <article><h3>Single cell</h3><ul>
+          <li>SPLiT-seq (SPLiTscape)</li><li>Single-cell RNA-seq (10x and similar)</li>
+          <li>Single-cell ATAC-seq</li><li>Multiome (RNA and ATAC)</li></ul></article>
+        <article><h3>Spatial</h3><ul>
+          <li>10x Visium</li><li>Xenium, MERSCOPE, CosMx</li><li>Visium HD, Stereo-seq, Curio</li>
+          <li>Cell types in spots (cell2location)</li></ul></article>
+        <article><h3>Protein</h3><ul>
+          <li>Structure prediction (AlphaFold, ESMFold, Boltz…)</li><li>Interaction prediction</li>
+          <li>Function annotation (InterProScan)</li></ul></article>
+        <article><h3>Molecular biology</h3><ul>
+          <li>Primer design</li><li>qPCR analysis</li></ul></article>
+        <article><h3>Phylogenetics</h3><ul>
+          <li>Alignment and tree building (MAFFT, trimAl, IQ-TREE)</li></ul></article>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <p>Open a terminal on macOS or Linux, paste this and press Return. No administrator rights needed; it installs
+        everything inside your home folder and adds an Everyome icon, so afterwards you never need the terminal.</p>
+      <pre class="cmd"><code>curl -fsSL https://everyome.app/install.sh | bash</code></pre>
+      <p class="small"><a href="install.sh">Read the script</a> first if you like; it is short. New to the command
+        line? Follow the <a href="https://github.com/Everyome/everyome/blob/main/docs/INSTALL.md">step-by-step install
+        guide</a>. Already use Python?</p>
+      <pre class="cmd"><code>pip install "everyome[all]=={{VERSION}}"
+everyome        # opens http://127.0.0.1:8777</code></pre>
+      <p class="small">Choose <strong>Demo cluster</strong> to try every analysis on your own computer with example
+        data. To use your own cluster, Everyome also needs a Python environment there; its readiness checks tell you
+        what is missing.</p>
+    </section>
+
+    <section id="cite">
+      <h2>Cite and credit</h2>
+      <p>Created by Helen R Horkan PhD (Stowers Institute for Medical Research). If you use Everyome, please cite it
+        (<a href="https://github.com/Everyome/everyome/blob/main/CITATION.cff">CITATION.cff</a>) and the tools each run
+        used; every run's methods section lists them. See
+        <a href="https://github.com/Everyome/everyome/blob/main/ACKNOWLEDGEMENTS.md">acknowledgements</a> for what is
+        whose.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Copyright © 2026 Helen R Horkan. Everyome is free software under the
+      <a href="https://github.com/Everyome/everyome/blob/main/LICENSE">GNU GPL v3 or later</a>.
+      · <a href="https://github.com/Everyome/everyome/blob/main/CONTRIBUTING.md">Contribute</a>
+      · <a href="https://github.com/Everyome/everyome/issues">Report a problem</a></p>
+  </footer>
+</body>
+</html>

@@ -11,3 +11,4 @@ dist/
 
 # Pipeline bundles are built for release (python -m everyome.core.pipelines build), not committed
 pipelines/everyome_pipelines/bundles/
+_site/

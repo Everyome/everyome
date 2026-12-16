@@ -1,0 +1,54 @@
+/* Intent: everyome.app in House Style 1: Creation (the app's default theme, from everyome/static/themes.json),
+   light and dark following the reader's system setting. Fonts are the app's own, copied in by site/build.sh. */
+@font-face{font-family:'Quicksand';font-weight:600;font-display:swap;src:url('fonts/quicksand-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Quicksand';font-weight:700;font-display:swap;src:url('fonts/quicksand-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Nunito';font-weight:400;font-display:swap;src:url('fonts/nunito-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Nunito';font-weight:700;font-display:swap;src:url('fonts/nunito-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2')}
+
+:root{
+  --bone:#FEFCFB; --card:#FFFEFE; --parch:#FCF1F2; --ink:#332026; --ink2:#433237; --muted:#7B6E72; --rule:#E4DFDF;
+  --accent:#E8768E; --accentdk:#AE586A; --green:#537C39; --tint:#FDF0F3; --code:#3F262D; --codeink:#FBF6F2;
+  --display:"Quicksand",sans-serif; --body:"Nunito",sans-serif; --mono:"JetBrains Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bone:#261A1F; --card:#342027; --parch:#3D252C; --ink:#FBF6F2; --ink2:#EAE4E1; --muted:#9B9393;
+    --rule:#44393D; --accentdk:#E8768E; --green:#7FBF5A; --tint:#462931; --code:#150E11; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bone);color:var(--ink);font:17px/1.6 var(--body)}
+a{color:var(--accentdk)}
+h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.2;margin:0 0 .5em}
+h2{font-size:2rem}
+h3{font-size:1.15rem}
+.top{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
+  max-width:1100px;margin:0 auto;padding:1rem 1.5rem}
+.wordmark img{display:block}
+nav{display:flex;gap:1.25rem;flex-wrap:wrap}
+nav a{color:var(--ink2);text-decoration:none;font-weight:700}
+nav a:hover{color:var(--accentdk)}
+main{max-width:1100px;margin:0 auto;padding:0 1.5rem}
+section{padding:3.5rem 0;border-top:1px solid var(--rule)}
+.hero{text-align:center;border-top:none;padding-top:2rem}
+.hero-logo{width:min(300px,70%);height:auto}
+.lede{font-size:1.2rem;max-width:44rem;margin:1.5rem auto;color:var(--ink2)}
+.cta{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;margin:1.5rem 0}
+.btn{display:inline-block;padding:.7rem 1.4rem;border-radius:999px;border:2px solid var(--accent);
+  color:var(--ink);text-decoration:none;font-weight:700}
+.btn.primary{background:var(--accent);color:#1A1418}
+.btn:hover{filter:brightness(1.05);transform:translateY(-1px)}
+.small{font-size:.92rem;color:var(--muted)}
+.sub{color:var(--muted);max-width:48rem}
+.pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1.5rem}
+.pillars p{margin:0;color:var(--ink2)}
+.suites{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;margin-top:1.5rem}
+.suites article{background:var(--card);border:1px solid var(--rule);border-top:4px solid var(--accent);
+  border-radius:12px;padding:1.1rem 1.3rem}
+.suites article:nth-child(even){border-top-color:var(--green)}
+.suites ul{margin:0;padding-left:1.1rem}
+.suites li{margin:.2rem 0}
+.cmd{background:var(--code);color:var(--codeink);border-radius:10px;padding:1rem 1.2rem;overflow-x:auto;
+  font:15px/1.5 var(--mono)}
+footer{max-width:1100px;margin:0 auto;padding:2rem 1.5rem 3rem;border-top:1px solid var(--rule);
+  color:var(--muted);font-size:.9rem}
