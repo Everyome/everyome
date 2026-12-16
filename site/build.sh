@@ -13,9 +13,12 @@ cp site/style.css site/CNAME "$OUT/"
 cp docs/brand/*.svg docs/brand/everyome_social_preview_1280x640.png "$OUT/brand/"
 cp everyome/static/favicon.svg everyome/static/favicon.ico everyome/static/icon-512.png "$OUT/"
 cp everyome/static/icon-512.png "$OUT/apple-touch-icon.png"
-for f in quicksand-latin-600-normal quicksand-latin-700-normal nunito-latin-400-normal nunito-latin-700-normal \
-         jetbrains-mono-latin-400-normal; do cp "everyome/static/fonts/$f.woff2" "$OUT/fonts/"; done
-cp everyome/static/fonts/{quicksand,nunito,jetbrains-mono}-LICENSE "$OUT/fonts/"
+for f in ibm-plex-sans-latin-400-normal ibm-plex-sans-latin-500-normal ibm-plex-mono-latin-400-normal \
+         ibm-plex-mono-latin-500-normal jetbrains-mono-latin-400-normal jetbrains-mono-latin-700-normal; do
+  cp "everyome/static/fonts/$f.woff2" "$OUT/fonts/"; done
+cp everyome/static/fonts/{ibm-plex-sans,ibm-plex-mono,jetbrains-mono}-LICENSE "$OUT/fonts/"
+# The colour schemes are the app's house styles, written from themes.json so the site and app always match.
+python3 site/schemes.py "$OUT"
 # `curl -fsSL https://everyome.app/install.sh | bash` serves the same script as the repository's main branch.
 cp install.sh "$OUT/install.sh"
 echo "Built $OUT (Everyome $VERSION)"

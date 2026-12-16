@@ -4,9 +4,10 @@ The project website is one static page, published by GitHub Pages from this repo
 
 | File | What |
 |---|---|
-| `site/index.html`, `site/style.css` | The page, in House Style 1: Creation (light and dark follow the reader's system) |
+| `site/index.html`, `site/style.css` | The page, in the app's Instrument look; Creation by default, with the other house styles offered in the footer (light and dark follow the reader's system) |
+| `site/schemes.py` | Writes `schemes.css` and `schemes.json` from the app's house styles in `everyome/static/themes.json`, so the site's colours always match the app |
 | `site/CNAME` | The custom domain, `everyome.app`, kept for reference; with Actions deploys GitHub takes the domain from **Settings → Pages → Custom domain** (set 2026-12-16) |
-| `site/build.sh` | Assembles `_site/`: the page with `{{VERSION}}` filled in from `everyome/__init__.py`, the logo from `docs/brand/`, the favicon and fonts from `everyome/static/`, and `install.sh` |
+| `site/build.sh` | Assembles `_site/`: the page with `{{VERSION}}` filled in from `everyome/__init__.py`, the logo from `docs/brand/`, the favicon and fonts (IBM Plex, JetBrains Mono) from `everyome/static/`, the colour schemes (`site/schemes.py`) and `install.sh` |
 | `.github/workflows/pages.yml` | Builds and publishes on every push to `main` |
 
 Because `install.sh` is copied from `main`, `curl -fsSL https://everyome.app/install.sh | bash` runs the same script
