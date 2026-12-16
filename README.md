@@ -9,6 +9,8 @@
 
 *Every -ome, for everyone.*
 
+**Website: [everyome.app](https://everyome.app)**
+
 Created by **Helen R Horkan PhD** (Stowers Institute). If you use Everyome, adapt its
 code, or reuse its text or figures, please cite it (see [`CITATION.cff`](https://github.com/Everyome/everyome/blob/main/CITATION.cff)).
 

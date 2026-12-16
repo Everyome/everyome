@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- Intent: Mockup C, "Plate". A dark field like a fluorescence micrograph: near-black ground, the growth rings
+     and figures in the app's cnidarian colours as if they were channels, very little else on the page.
+     Restraint is the point: one big image, short copy, no cards. -->
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everyome · Mockup C · Plate</title>
+<style>
+@font-face{font-family:'Hanken';font-weight:400;src:url('../../everyome/static/fonts/hanken-grotesk-latin-400-normal.woff2')}
+@font-face{font-family:'Hanken';font-weight:500;src:url('../../everyome/static/fonts/hanken-grotesk-latin-500-normal.woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('../../everyome/static/fonts/instrument-serif-latin-400-italic.woff2')}
+@font-face{font-family:'JB';font-weight:400;src:url('../../everyome/static/fonts/jetbrains-mono-latin-400-normal.woff2')}
+@font-face{font-family:'JB';font-weight:700;src:url('../../everyome/static/fonts/jetbrains-mono-latin-700-normal.woff2')}
+:root{--bg:#0E0D0C;--ink:#EEEAE4;--ink2:#A8A29A;--muted:#6E6963;--rule:#26231F;
+  --c1:#E8768E;--c2:#E3B26A;--c3:#7FBF9A;--c4:#7FA6D9;
+  --sans:'Hanken',system-ui,sans-serif;--mono:'JB',ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans)}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:0 40px}
+.lab{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:center;padding:28px 0}
+.brand{display:flex;align-items:center;gap:10px;font:400 18px var(--mono)}.brand b{font-weight:700}.brand svg{width:22px;height:22px}
+nav{display:flex;gap:30px;font-size:14px;color:var(--ink2)}nav a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:40px;min-height:620px;border-bottom:1px solid var(--rule)}
+h1{font:400 68px/1.02 var(--sans);letter-spacing:-.03em;margin:18px 0 26px}
+h1 i{font-family:'Instrument Serif',serif;font-weight:400;color:var(--c1)}
+.lede{color:var(--ink2);font-size:18px;max-width:28em;margin:0 0 36px}
+.actions{display:flex;gap:24px;align-items:center}
+.btn{background:var(--ink);color:var(--bg);font:500 15px var(--sans);padding:13px 22px;border-radius:2px}
+.link{font-size:15px;color:var(--ink2);border-bottom:1px solid var(--muted);padding-bottom:2px}
+.plate{position:relative;aspect-ratio:1;display:grid;place-items:center}
+.plate .bigmark{width:78%;filter:drop-shadow(0 0 18px rgba(232,118,142,.25))}
+.plate .scale{position:absolute;right:6%;bottom:6%;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.plate .scale i{display:block;width:64px;height:2px;background:var(--ink)}
+.plate .ch{position:absolute;left:6%;top:6%;display:flex;flex-direction:column;gap:4px}
+.ch span{font:10px var(--mono);color:var(--ink2);display:flex;align-items:center;gap:8px}
+.ch span::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--c)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--rule)}
+.row > div{padding:40px 32px 44px 0}
+.row > div + div{padding-left:32px;border-left:1px solid var(--rule)}
+.row svg{display:block;width:100%;height:auto;margin:16px 0 18px}
+.row .lbl{font:8px var(--mono);fill:var(--ink2)}
+.row h3{font:500 18px var(--sans);margin:0 0 6px}.row p{margin:0;color:var(--ink2);font-size:15px}
+.suites{padding:72px 0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:280px 1fr;gap:40px}
+h2{font:400 34px/1.1 var(--sans);letter-spacing:-.02em;margin:12px 0 0}
+.list{columns:2;column-gap:48px}
+.list div{break-inside:avoid;padding:14px 0;border-top:1px solid var(--rule)}
+.list b{font-weight:500;display:flex;justify-content:space-between}.list b span{font:12px var(--mono);color:var(--muted)}
+.list p{margin:4px 0 0;font-size:14px;color:var(--ink2)}
+.install{padding:72px 0;display:grid;grid-template-columns:280px 1fr;gap:40px;border-bottom:1px solid var(--rule)}
+pre{font:15px/1.6 var(--mono);color:var(--ink);border:1px solid var(--rule);padding:18px 20px;margin:0 0 14px;overflow-x:auto}
+pre::before{content:'$ ';color:var(--c3)}
+footer{padding:32px 0 56px;display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="#"><span id="mark"></span><span>every<b>ome</b></span></a>
+    <nav><a href="#analyses">Analyses</a><a href="#install">Install</a><a href="#">Cite</a><a href="#">GitHub</a></nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="lab">Free · open source · v0.1.0a8</div>
+      <h1>Every -ome,<br><i>for everyone.</i></h1>
+      <p class="lede">A point-and-click omics platform that never hides a setting. Run it on your own computer or your
+        own cluster account; your data stays where it is.</p>
+      <div class="actions"><a class="btn" href="#install">Install Everyome</a><a class="link" href="#">Read the manual</a></div>
+    </div>
+    <div class="plate">
+      <div class="bigmark" id="big"></div>
+      <div class="scale"><i></i><span class="lab">7 suites</span></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div><div class="lab">01</div><svg id="fa" width="300" height="190"></svg><h3>Every setting in reach</h3><p>Simple forms first; open any step to see the exact job script.</p></div>
+    <div><div class="lab">02</div><svg id="fb" width="300" height="190"></svg><h3>Learn as you explore</h3><p>Manuals, toy-data playgrounds and "how to read this" guides by every chart.</p></div>
+    <div><div class="lab">03</div><svg id="fc" width="300" height="190"></svg><h3>A record of every run</h3><p>Protocol, draft methods, references and a bundle that repeats it exactly.</p></div>
+  </div>
+
+  <div class="suites" id="analyses">
+    <div><div class="lab">Analyses</div><h2>From reads<br>to figures.</h2></div>
+    <div class="list">
+      <div><b>DNA <span>7</span></b><p>Assembly, annotation, variants, ATAC-seq, Hi-C, genome viewer</p></div>
+      <div><b>RNA <span>3</span></b><p>Bulk differential expression, abundance, Ribo-seq</p></div>
+      <div><b>Single cell <span>4</span></b><p>SPLiT-seq, 10x, scATAC-seq, Multiome</p></div>
+      <div><b>Spatial <span>4</span></b><p>Visium, Visium HD, Xenium, MERSCOPE, CosMx, Stereo-seq, cell2location</p></div>
+      <div><b>Protein <span>3</span></b><p>Structure and interaction prediction, InterProScan</p></div>
+      <div><b>Molecular biology <span>2</span></b><p>Primer design, qPCR analysis</p></div>
+      <div><b>Phylogenetics <span>1</span></b><p>MAFFT, trimAl, IQ-TREE</p></div>
+    </div>
+  </div>
+
+  <div class="install" id="install">
+    <div><div class="lab">Install</div><h2>One line.</h2></div>
+    <div><pre>curl -fsSL https://everyome.app/install.sh | bash</pre>
+      <p style="color:var(--ink2);font-size:15px;margin:0">macOS and Linux, no administrator rights. Choose Demo cluster to try every analysis with example data.</p></div>
+  </div>
+
+  <footer><span>Created by Helen R Horkan PhD · Stowers Institute for Medical Research · please cite</span><span>GPL v3+</span></footer>
+</div>
+<script>
+// Intent: the Everyome "growth rings" mark as an inline SVG string, recolourable per mockup.
+window.ringsSVG=function(cols,sw){ sw=sw||5; return `<svg viewBox="0 0 100 100" aria-hidden="true">
+<path d="M76.05 28.15 A34 34 0 1 1 23.95 28.15" fill="none" stroke="${cols[0]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M74.15 43.53 A25 25 0 1 1 39.43 27.34" fill="none" stroke="${cols[1]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M65.76 52.78 A16 16 0 1 1 50 34" fill="none" stroke="${cols[2]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M55.73 54.02 A7 7 0 1 1 52.96 43.66" fill="none" stroke="${cols[3]}" stroke-width="${sw}" stroke-linecap="round"/></svg>`; };
+
+// Intent: shared, deterministic figure generators for the homepage mockups (fake but plausible data:
+// UMAP-like clusters, a volcano plot, a coverage track), drawn as plain SVG so each mockup can style them.
+(function(){
+  function rng(seed){ return function(){ seed = (seed*1664525+1013904223)>>>0; return seed/4294967296; }; }
+  function gauss(r){ let u=0,v=0; while(!u)u=r(); while(!v)v=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+  const NS='http://www.w3.org/2000/svg';
+  function el(n,a,p){ const e=document.createElementNS(NS,n); for(const k in a)e.setAttribute(k,a[k]); if(p)p.appendChild(e); return e; }
+
+  // UMAP-style scatter: k clusters with points; colours from opts.palette
+  window.figUmap=function(svg,o){
+    const r=rng(o.seed||7), W=+svg.getAttribute('width')||400, H=+svg.getAttribute('height')||300;
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    const cs=[[.25,.3],[.62,.22],[.78,.58],[.4,.7],[.15,.62],[.55,.48]];
+    cs.forEach((c,i)=>{ const n=o.n||140, sx=.05+r()*.04, sy=.04+r()*.04;
+      for(let j=0;j<n;j++){ el('circle',{cx:(c[0]+gauss(r)*sx)*W, cy:(c[1]+gauss(r)*sy)*H, r:o.r||1.6,
+        fill:o.palette[i%o.palette.length], 'fill-opacity':o.alpha||.8},svg); }
+      if(o.labels) el('text',{x:c[0]*W+ (o.lx||14), y:c[1]*H-(o.ly||14), class:'lbl'},svg).textContent=o.labels[i];
+    });
+  };
+  // Volcano: grey background, coloured significant points
+  window.figVolcano=function(svg,o){
+    const r=rng(o.seed||3), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    for(let i=0;i<900;i++){ const x=gauss(r)*1.1, y=Math.abs(x)*(1.2+r()*2.2)+r()*.8;
+      const sig=Math.abs(x)>1.2&&y>2.5;
+      el('circle',{cx:W/2+x*W/7, cy:H-8-y*H/9, r:1.5, fill:sig?(x>0?o.up:o.down):o.ns, 'fill-opacity':sig?.9:.45},svg); }
+    el('line',{x1:0,x2:W,y1:H-8-2.5*H/9,y2:H-8-2.5*H/9,stroke:o.axis,'stroke-dasharray':'2 3','stroke-width':.7},svg);
+  };
+  // Coverage track: filled area
+  window.figTrack=function(svg,o){
+    const r=rng(o.seed||11), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    let d=`M0 ${H}`, v=.3;
+    for(let x=0;x<=W;x+=2){ v=Math.max(.05,Math.min(1,v+(r()-.5)*.12)); const peak=Math.exp(-Math.pow((x-W*.38)/14,2))*.9+Math.exp(-Math.pow((x-W*.71)/9,2))*.7;
+      d+=` L${x} ${H-(Math.min(1,v*.35+peak))*H*.92}`; }
+    el('path',{d:d+` L${W} ${H} Z`, fill:o.fill, 'fill-opacity':o.alpha||1},svg);
+  };
+})();
+</script>
+<script>
+const C=['#E8768E','#E3B26A','#7FBF9A','#7FA6D9'];
+document.getElementById('mark').innerHTML=ringsSVG(C,6);
+document.getElementById('big').innerHTML=ringsSVG(C,3.2);
+figUmap(document.getElementById('fa'),{palette:[...C,'#C9A0DC','#A8A29A'],n:70,r:1.3,alpha:.9});
+figVolcano(document.getElementById('fb'),{up:C[0],down:C[3],ns:'#3A3631',axis:'#6E6963'});
+figTrack(document.getElementById('fc'),{fill:C[2],alpha:.85});
+</script>
+</body>
+</html>

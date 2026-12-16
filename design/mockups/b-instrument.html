@@ -1,0 +1,186 @@
+<!doctype html>
+<!-- Intent: Mockup B, "Instrument". Swiss/spec-sheet minimalism: white ground, a visible 12-column hairline grid,
+     a grotesk plus monospace labels, near-monochrome with one signal colour. Reads like lab equipment documentation. -->
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everyome · Mockup B · Instrument</title>
+<style>
+@font-face{font-family:'Plex';font-weight:400;src:url('../../everyome/static/fonts/ibm-plex-sans-latin-400-normal.woff2')}
+@font-face{font-family:'Plex';font-weight:500;src:url('../../everyome/static/fonts/ibm-plex-sans-latin-500-normal.woff2')}
+@font-face{font-family:'PlexMono';font-weight:400;src:url('../../everyome/static/fonts/ibm-plex-mono-latin-400-normal.woff2')}
+@font-face{font-family:'PlexMono';font-weight:500;src:url('../../everyome/static/fonts/ibm-plex-mono-latin-500-normal.woff2')}
+@font-face{font-family:'JB';font-weight:400;src:url('../../everyome/static/fonts/jetbrains-mono-latin-400-normal.woff2')}
+@font-face{font-family:'JB';font-weight:700;src:url('../../everyome/static/fonts/jetbrains-mono-latin-700-normal.woff2')}
+:root{--bg:#FFFFFF;--ink:#111111;--ink2:#505050;--muted:#8C8C8C;--rule:#E6E6E6;--signal:#E8768E;--soft:#F5F5F4;
+  --sans:'Plex',system-ui,sans-serif;--mono:'PlexMono',ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1200px;margin:0 auto;padding:0 40px;position:relative}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);column-gap:24px}
+.lab{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:center;height:64px;border-bottom:1px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:10px;font:400 18px 'JB',monospace}.brand b{font-weight:700}.brand svg{width:22px;height:22px}
+nav{display:flex;gap:32px;font:400 13px var(--mono)}nav a:hover{color:var(--signal)}
+nav .gh{border:1px solid var(--ink);padding:6px 12px}
+.hero{padding:96px 0 72px;border-bottom:1px solid var(--rule)}
+.hero .copy{grid-column:1/7}
+.hero .viz{grid-column:8/13;border:1px solid var(--rule);position:relative}
+h1{font:500 64px/1.02 var(--sans);letter-spacing:-.035em;margin:20px 0 28px}
+.lede{font-size:19px;color:var(--ink2);max-width:30em;margin:0 0 36px}
+.actions{display:flex;gap:12px}
+.btn{font:500 14px var(--sans);padding:14px 22px;background:var(--ink);color:#fff}
+.btn:hover{background:var(--signal);color:var(--ink)}
+.btn.o{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.viz svg{display:block;width:100%;height:auto}
+.viz .lbl{font:500 11px var(--mono);fill:var(--ink)}
+.viz .axis{position:absolute;font:10px var(--mono);color:var(--muted)}
+.viz .ax1{left:12px;bottom:8px}.viz .ax2{left:-18px;top:50%;transform:rotate(-90deg)}.viz .hd{left:12px;top:10px;color:var(--ink)}
+.specs{border-bottom:1px solid var(--rule)}
+.specs > div{grid-column:span 3;padding:28px 24px 32px 0;border-right:1px solid var(--rule)}
+.specs > div:last-child{border-right:none}
+.specs .k{font:500 40px var(--sans);letter-spacing:-.03em}
+.specs p{margin:6px 0 0;color:var(--ink2);font-size:14px}
+.blk{padding:72px 0;border-bottom:1px solid var(--rule)}
+.blk .side{grid-column:1/4}.blk .main{grid-column:4/13}
+h2{font:500 28px/1.15 var(--sans);letter-spacing:-.02em;margin:10px 0 0}
+.suites{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--ink)}
+.suite{padding:20px 20px 24px 0;border-bottom:1px solid var(--rule)}
+.suite:not(:nth-child(3n)){border-right:1px solid var(--rule)}
+.suite:not(:nth-child(3n+1)){padding-left:20px}
+.suite h3{font:500 17px var(--sans);margin:0 0 10px;display:flex;justify-content:space-between}
+.suite h3 span{font:400 12px var(--mono);color:var(--muted)}
+.suite ul{list-style:none;padding:0;margin:0;font-size:14px;color:var(--ink2)}
+.suite li{padding:3px 0;display:flex;gap:8px}
+.suite li::before{content:'';width:6px;height:6px;margin-top:8px;background:var(--signal);flex:none}
+.feat{display:grid;grid-template-columns:repeat(2,1fr);gap:0;border-top:1px solid var(--ink)}
+.feat div{padding:22px 24px 26px 0;border-bottom:1px solid var(--rule)}
+.feat div:nth-child(even){padding-left:24px;border-left:1px solid var(--rule)}
+.feat h3{font:500 17px var(--sans);margin:6px 0 6px}.feat p{margin:0;color:var(--ink2);font-size:15px}
+.term{background:var(--ink);color:#EDEDED;font:14px/1.7 var(--mono);padding:20px 24px;display:flex;justify-content:space-between;align-items:center}
+.term span::before{content:'$ ';color:var(--signal)}
+.term button{font:12px var(--mono);background:none;border:1px solid #555;color:#bbb;padding:6px 10px}
+footer{padding:28px 0 56px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="#"><span id="mark"></span><span>every<b>ome</b></span></a>
+    <nav><a href="#analyses">Analyses</a><a href="#record">Records</a><a href="#install">Install</a><a href="#cite">Cite</a><a class="gh" href="#">GitHub ↗</a></nav>
+  </header>
+
+  <div class="hero grid">
+    <div class="copy">
+      <div class="lab">Open-source omics platform · v0.1.0a8</div>
+      <h1>Omics analysis with every setting in reach.</h1>
+      <p class="lede">Point and click from raw reads to figures. Runs on your computer or your own Slurm account over SSH. Your data never leaves.</p>
+      <div class="actions"><a class="btn" href="#install">Install for macOS / Linux</a><a class="btn o" href="#">Try the demo</a></div>
+    </div>
+    <div class="viz">
+      <span class="axis hd">scRNA-seq · demo · 840 cells</span>
+      <svg id="fa" width="460" height="380"></svg>
+      <span class="axis ax1">UMAP 1</span><span class="axis ax2">UMAP 2</span>
+    </div>
+  </div>
+
+  <div class="specs grid">
+    <div><div class="lab">Suites</div><div class="k">7</div><p>DNA to phylogenetics</p></div>
+    <div><div class="lab">Tools</div><div class="k">24</div><p>Pinned nf-core and open-source pipelines</p></div>
+    <div><div class="lab">Where it runs</div><div class="k">Local · HPC</div><p>Your machine or your Slurm account</p></div>
+    <div><div class="lab">Licence</div><div class="k">GPL-3.0</div><p>Free, forever</p></div>
+  </div>
+
+  <div class="blk grid" id="analyses">
+    <div class="side"><div class="lab">01 — Analyses</div><h2>Seven suites, one interface.</h2></div>
+    <div class="main"><div class="suites">
+      <div class="suite"><h3>DNA <span>07</span></h3><ul><li>Genome assembly</li><li>Bacterial assembly</li><li>Annotation (Helixer)</li><li>Variant calling</li><li>ATAC-seq · Hi-C</li><li>Genome viewer</li></ul></div>
+      <div class="suite"><h3>RNA <span>03</span></h3><ul><li>Bulk differential expression</li><li>RNA abundance</li><li>Ribo-seq</li></ul></div>
+      <div class="suite"><h3>Single cell <span>04</span></h3><ul><li>SPLiT-seq</li><li>10x scRNA-seq</li><li>scATAC-seq</li><li>Multiome</li></ul></div>
+      <div class="suite"><h3>Spatial <span>04</span></h3><ul><li>Visium · Visium HD</li><li>Xenium · MERSCOPE · CosMx</li><li>Stereo-seq · Curio</li><li>cell2location</li></ul></div>
+      <div class="suite"><h3>Protein <span>03</span></h3><ul><li>Structure prediction</li><li>Interaction prediction</li><li>InterProScan</li></ul></div>
+      <div class="suite"><h3>Mol. bio · Phylo <span>03</span></h3><ul><li>Primer design</li><li>qPCR analysis</li><li>MAFFT · trimAl · IQ-TREE</li></ul></div>
+    </div></div>
+  </div>
+
+  <div class="blk grid" id="record">
+    <div class="side"><div class="lab">02 — Principles</div><h2>Transparent by design.</h2></div>
+    <div class="main"><div class="feat">
+      <div><div class="lab">Settings</div><h3>Nothing hidden</h3><p>Simple forms for usual choices; open any step to see the exact job script before it runs.</p></div>
+      <div><div class="lab">Data</div><h3>Stays where it is</h3><p>Pipelines ship with Everyome, so the cluster never downloads code.</p></div>
+      <div><div class="lab">Learning</div><h3>Built-in guides</h3><p>A manual, a toy-data playground and "how to read this" notes beside every chart.</p></div>
+      <div><div class="lab">Reproducibility</div><h3>A record of every run</h3><p>Protocol, draft methods, references and a bundle that repeats the run exactly.</p></div>
+    </div></div>
+  </div>
+
+  <div class="blk grid" id="install">
+    <div class="side"><div class="lab">03 — Install</div><h2>One line. No admin rights.</h2></div>
+    <div class="main">
+      <div class="term"><span>curl -fsSL https://everyome.app/install.sh | bash</span><button>Copy</button></div>
+      <p style="color:var(--ink2);font-size:14px;margin-top:14px">Adds an Everyome icon; choose <b>Demo cluster</b> to try every analysis with example data. Or <span style="font-family:var(--mono)">pip install "everyome[all]"</span>.</p>
+    </div>
+  </div>
+
+  <div class="blk grid" id="cite" style="border-bottom:1px solid var(--ink)">
+    <div class="side"><div class="lab">04 — Cite</div></div>
+    <div class="main" style="font-size:15px;color:var(--ink2)">Created by Helen R Horkan PhD, Stowers Institute for Medical Research. If you use Everyome, please cite it (CITATION.cff) and the tools each run used — every methods section lists them.</div>
+  </div>
+
+  <footer class="lab"><span>© 2026 Helen R Horkan · GPL v3+</span><span>Contribute · Report a problem · Acknowledgements</span></footer>
+</div>
+<script>
+// Intent: the Everyome "growth rings" mark as an inline SVG string, recolourable per mockup.
+window.ringsSVG=function(cols,sw){ sw=sw||5; return `<svg viewBox="0 0 100 100" aria-hidden="true">
+<path d="M76.05 28.15 A34 34 0 1 1 23.95 28.15" fill="none" stroke="${cols[0]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M74.15 43.53 A25 25 0 1 1 39.43 27.34" fill="none" stroke="${cols[1]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M65.76 52.78 A16 16 0 1 1 50 34" fill="none" stroke="${cols[2]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M55.73 54.02 A7 7 0 1 1 52.96 43.66" fill="none" stroke="${cols[3]}" stroke-width="${sw}" stroke-linecap="round"/></svg>`; };
+
+// Intent: shared, deterministic figure generators for the homepage mockups (fake but plausible data:
+// UMAP-like clusters, a volcano plot, a coverage track), drawn as plain SVG so each mockup can style them.
+(function(){
+  function rng(seed){ return function(){ seed = (seed*1664525+1013904223)>>>0; return seed/4294967296; }; }
+  function gauss(r){ let u=0,v=0; while(!u)u=r(); while(!v)v=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+  const NS='http://www.w3.org/2000/svg';
+  function el(n,a,p){ const e=document.createElementNS(NS,n); for(const k in a)e.setAttribute(k,a[k]); if(p)p.appendChild(e); return e; }
+
+  // UMAP-style scatter: k clusters with points; colours from opts.palette
+  window.figUmap=function(svg,o){
+    const r=rng(o.seed||7), W=+svg.getAttribute('width')||400, H=+svg.getAttribute('height')||300;
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    const cs=[[.25,.3],[.62,.22],[.78,.58],[.4,.7],[.15,.62],[.55,.48]];
+    cs.forEach((c,i)=>{ const n=o.n||140, sx=.05+r()*.04, sy=.04+r()*.04;
+      for(let j=0;j<n;j++){ el('circle',{cx:(c[0]+gauss(r)*sx)*W, cy:(c[1]+gauss(r)*sy)*H, r:o.r||1.6,
+        fill:o.palette[i%o.palette.length], 'fill-opacity':o.alpha||.8},svg); }
+      if(o.labels) el('text',{x:c[0]*W+ (o.lx||14), y:c[1]*H-(o.ly||14), class:'lbl'},svg).textContent=o.labels[i];
+    });
+  };
+  // Volcano: grey background, coloured significant points
+  window.figVolcano=function(svg,o){
+    const r=rng(o.seed||3), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    for(let i=0;i<900;i++){ const x=gauss(r)*1.1, y=Math.abs(x)*(1.2+r()*2.2)+r()*.8;
+      const sig=Math.abs(x)>1.2&&y>2.5;
+      el('circle',{cx:W/2+x*W/7, cy:H-8-y*H/9, r:1.5, fill:sig?(x>0?o.up:o.down):o.ns, 'fill-opacity':sig?.9:.45},svg); }
+    el('line',{x1:0,x2:W,y1:H-8-2.5*H/9,y2:H-8-2.5*H/9,stroke:o.axis,'stroke-dasharray':'2 3','stroke-width':.7},svg);
+  };
+  // Coverage track: filled area
+  window.figTrack=function(svg,o){
+    const r=rng(o.seed||11), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    let d=`M0 ${H}`, v=.3;
+    for(let x=0;x<=W;x+=2){ v=Math.max(.05,Math.min(1,v+(r()-.5)*.12)); const peak=Math.exp(-Math.pow((x-W*.38)/14,2))*.9+Math.exp(-Math.pow((x-W*.71)/9,2))*.7;
+      d+=` L${x} ${H-(Math.min(1,v*.35+peak))*H*.92}`; }
+    el('path',{d:d+` L${W} ${H} Z`, fill:o.fill, 'fill-opacity':o.alpha||1},svg);
+  };
+})();
+</script>
+<script>
+document.getElementById('mark').innerHTML=ringsSVG(['#111','#111','#111','#E8768E'],6);
+// Mostly greys, one cluster in the signal colour: the "one highlight" rule of this style
+figUmap(document.getElementById('fa'),{palette:['#2B2B2B','#E8768E','#9A9A9A','#5C5C5C','#C4C4C4','#7A7A7A'],n:140,r:1.7,alpha:.85,
+  labels:['T cells','Monocytes','B cells','NK','DC','Platelets'],lx:-20,ly:34});
+</script>
+</body>
+</html>
