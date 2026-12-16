@@ -52,7 +52,20 @@ def main():
     # Intent: listen on localhost only; the app is for this computer's user. Quit in the app stops this server.
     srv = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=a.port, log_level="warning",
                                         timeout_graceful_shutdown=5))
-    server.QUIT = lambda: setattr(srv, "should_exit", True)
+    from everyome.core import pocket
+
+    def stop():
+        pocket.SYNC.stop()
+        pocket.SETUP.stop()
+        srv.should_exit = True
+    server.QUIT = stop
+    if pocket.enabled():
+        # Intent: phones and iPads paired with this computer can sync whenever Everyome is open.
+        try:
+            pocket.start(server.S)
+            print(f"Phones and iPads can sync at https://{pocket.hostname()}:{pocket.PORT}")
+        except (RuntimeError, OSError) as e:
+            print(f"Phones and iPads can't sync: {e}")
     srv.run()
 
 

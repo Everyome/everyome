@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 
 from everyome import __version__
 
-from . import benchling, community, demo, modules, notebook, pipelines, projects, records, runs, sessions, slurm, suites
+from . import benchling, community, demo, modules, notebook, pipelines, pocket, projects, records, runs, sessions, slurm, suites
 from .backends import LocalBackend, SSHBackend, describe_ssh_error
 from .session import TOKEN_HEADER, call_engine, load_engine, result_file
 
@@ -913,6 +913,57 @@ def notebook_from_run(request: Request, b: dict = Body(...)):
             "dir": r.get("dir"), "where": S.backend.label if S.backend else None}
     return _nb(notebook.create, str(b.get("folder", "")), title, body, tags=[r.get("module", "")], links=[link],
                source=f"everyome:{r.get('module', '')}")
+
+
+# ------------------------------------------------------------------ Everyome Pocket (phones and iPads)
+@app.get("/api/pocket/catalogue")
+def pocket_catalogue():
+    """What the phone app keeps for offline use: suites, picker rules, manuals, guides (also served by the Pocket server)."""
+    return pocket.catalogue(S.suites, S.modules)
+
+
+@app.get("/pocket")
+def pocket_page():
+    # Intent: the phone app, opened on this computer for a look (it keeps its own copy, in this browser).
+    return FileResponse(STATIC / "pocket.html")
+
+
+def _pocket_guard(request: Request):
+    if request.headers.get("x-everyome") != "pocket":
+        raise HTTPException(403, "Only Everyome's own page can change phone settings.")
+
+
+def _pocket(fn, *a):
+    try:
+        return fn(*a)
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(500, f"Could not set up the phone connection: {e}")
+
+
+@app.get("/api/pocket/status")
+def pocket_status():
+    return _pocket(pocket.status)
+
+
+@app.post("/api/pocket/enable")
+def pocket_enable(request: Request, b: dict = Body(...)):
+    _pocket_guard(request)
+    return _pocket(pocket.set_enabled, S, bool(b.get("on")))
+
+
+@app.post("/api/pocket/setup")
+def pocket_setup(request: Request):
+    _pocket_guard(request)
+    if not pocket.enabled():
+        raise HTTPException(400, "Turn on Phone and iPad first.")
+    return _pocket(pocket.open_setup)
+
+
+@app.post("/api/pocket/remove")
+def pocket_remove(request: Request, b: dict = Body(...)):
+    _pocket_guard(request)
+    pocket.remove_device(str(b.get("id", "")))
+    return pocket.status()
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")

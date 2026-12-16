@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Everyome Pocket: the phone and iPad version (lab book, manuals, analysis picker). See core/pocket.py. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Everyome">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B090E">
+<link rel="manifest" href="/pocket.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="author" content="Helen R Horkan PhD">
+<title>Everyome Pocket</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/app.css">
+<script>
+  // Intent: apply the last-used theme before first paint, so the page never flashes the default.
+  try { const v = JSON.parse(localStorage.getItem("everyome-vars") || "null");
+        if (v) { for (const [k, x] of Object.entries(v.vars)) document.documentElement.style.setProperty(k, x);
+                 document.documentElement.style.colorScheme = v.mode; } } catch (e) {}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Show the menu" aria-controls="side" aria-expanded="false">☰</button>
+  <a class="brand" href="#" data-go="home" aria-label="Everyome home"><svg class="brand-mark" id="brand-mark" viewBox="0 0 100 100" aria-hidden="true"></svg><span class="brand-word">every<b>ome</b></span></a>
+  <span class="tagline">Every -ome, for everyone.</span>
+  <nav class="areas" id="areas" aria-label="Areas">
+    <button type="button" data-go="home">Home</button><button type="button" data-go="notebook">Lab book</button><button type="button" data-go="analysis">Analysis</button><button type="button" data-go="prefs">Settings</button>
+  </nav>
+  <span class="spacer"></span>
+  <div class="style-picker">
+    <span class="tdots" id="tdots" aria-hidden="true"></span>
+    <span class="label" id="theme-label">Style</span>
+    <div class="theme-pick">
+      <button type="button" id="theme-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="theme-label theme-btn"></button>
+      <div id="theme-list" role="listbox" tabindex="-1" aria-labelledby="theme-label" hidden></div>
+    </div>
+    <select id="mode-select" aria-label="Light or dark">
+      <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select>
+  </div>
+  <span class="pill" id="pill-conn"><i></i><span>Not connected</span></span>
+  <span class="pill" id="pill-proj"><i></i><span>No project</span></span>
+  <span class="pill" id="pill-sess"><i></i><span>No session</span></span>
+  <button type="button" class="pill quit" id="quit" title="Stop Everyome on this computer">Quit</button>
+</header>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Steps"></nav>
+  <main id="main" tabindex="-1"><div class="page" id="page"></div></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/pocket.js"></script>
+<script src="/app.js"></script>
+<script src="/notebook.js"></script>
+</body>
+</html>

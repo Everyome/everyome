@@ -116,6 +116,7 @@ function nbFolderOptions(tree) {
 // Intent: files keep attachment links relative ("<name>_files/gel.png") so they open anywhere; in the page they are
 // fetched through the API. data-src keeps the file's own link so the editor can put it back when saving.
 function nbFix(root, entryPath) {
+  if (window.EveryomePocket) { window.EveryomePocket.fixFiles(root, entryPath); root.querySelectorAll("a[href]").forEach(a => { a.target = "_blank"; a.rel = "noopener"; }); return; }
   const fileUrl = u => `/api/notebook/file?path=${encodeURIComponent(entryPath)}&name=${encodeURIComponent(u.split("/").pop())}`;
   root.querySelectorAll("img[src]").forEach(im => {
     const u = im.getAttribute("src");
@@ -257,9 +258,10 @@ async function nbEntry(el) {
     <div class="nbsheet" id="nbsheet"></div>
     <p class="nbprintonly small">Printed ${esc(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} from the Everyome lab book · ${esc(e.path)}${e.type === "protocol" ? ` · protocol version ${e.version}` : ""}</p>
     ${e.type === "protocol" ? `<h2 class="nbnoprint">Used in</h2>${e.used_in.length ? `<ul class="nbnoprint">${e.used_in.map(u => `<li><button class="linkish" data-entry="${esc(u.path)}">${esc(u.date)} · ${esc(u.title)}</button> <span class="small muted">used version ${esc(u.protocol_version)}${u.protocol_version !== e.version ? " (an earlier one)" : ""}</span></li>`).join("")}</ul>` : `<p class="small muted nbnoprint">No entry has used this protocol yet.</p>`}` : ""}
-    ${e.attachments.length ? `<div class="nbnoprint"><h2>Attachments</h2><ul>${e.attachments.map(a => `<li><a href="/api/notebook/file?path=${encodeURIComponent(e.path)}&name=${encodeURIComponent(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join("")}</ul></div>` : ""}
+    ${e.attachments.length ? `<div class="nbnoprint" id="nbatt"><h2>Attachments</h2><ul>${e.attachments.map(a => `<li><a href="${esc(e.path.split("/").pop().replace(/\.(md|html)$/, ""))}_files/${esc(a)}">${esc(a)}</a></li>`).join("")}</ul></div>` : ""}
     <p class="small muted nbnoprint" style="margin-top:14px">File: <code>${esc(NB.root)}/${esc(e.path)}</code></p>`;
   $("#nbsheet", el).appendChild(nbShow(e.html, e.path));
+  if ($("#nbatt", el)) nbFix($("#nbatt", el), e.path);
   el.onclick = ev => { const b = ev.target.closest("[data-entry]"); if (b) { NB.entry = b.dataset.entry; NB.edit = false; go("notebook"); } };
   $("#nbback", el).onclick = () => { NB.entry = null; NB.folder = folder; go("notebook"); };
   $("#nbedit", el).onclick = () => { NB.edit = true; NB.logNote = false; NB.dirty = false; go("notebook"); };
@@ -352,7 +354,7 @@ async function nbEditor(el) {
       ${nbToolbar()}
       <div class="nbsheet"><div class="nbdoc nbpage" id="nbpage" contenteditable="true" spellcheck="true" aria-label="Text" role="textbox" aria-multiline="true"></div></div>
       <div class="row nbsave"><button class="btn primary" id="nbsave">${logNote ? "Add to log" : "Save"}</button><button class="btn" id="nbcancel">Cancel</button>
-        <span class="small muted" id="nbstate" style="margin-left:auto">${e.type === "protocol" && !isNew ? `Saving makes version ${e.version + 1}; entries keep the version they used.` : "⌘S saves."}</span></div></div>`;
+        <span class="small muted" id="nbstate" style="margin-left:auto">${e.type === "protocol" && !isNew ? `Saving makes version ${e.version + 1}; entries keep the version they used.` : (matchMedia("(pointer:coarse)").matches ? "" : "⌘S saves.")}</span></div></div>`;
   const page = $("#nbpage", el);
   page.innerHTML = e.html || "<p><br></p>";
   nbFix(page, e.path);
@@ -456,9 +458,14 @@ async function nbEditor(el) {
   const upload = async f => {
     if (logNote) throw new Error("Add the note first, then use Edit log to add images.");
     if (!e.path) await saveDraft();
-    const fd = new FormData(); fd.append("file", f);
-    const r = await fetch(`/api/notebook/attach?path=${encodeURIComponent(e.path)}`, { method: "POST", body: fd, headers: NB_HEAD });
-    const d = await r.json(); if (!r.ok) throw new Error(d.detail || "Upload failed.");
+    let d;
+    // Intent: on a phone or iPad the file is kept on the device and goes to the computer at the next sync.
+    if (window.EveryomePocket) d = await window.EveryomePocket.attach(e.path, f);
+    else {
+      const fd = new FormData(); fd.append("file", f);
+      const r = await fetch(`/api/notebook/attach?path=${encodeURIComponent(e.path)}`, { method: "POST", body: fd, headers: NB_HEAD });
+      d = await r.json(); if (!r.ok) throw new Error(d.detail || "Upload failed.");
+    }
     insert(`${d.html} `); nbFix(page, e.path);
     toast(`Attached ${d.name}.`, true);
   };
@@ -656,18 +663,24 @@ async function nbPlateDialog(fig) {
     Object.keys(p.wells).forEach(id => { if (id.charCodeAt(0) - 65 >= R || +id.slice(1) > C) delete p.wells[id]; });
     drawGrid();
   };
-  grid.addEventListener("mousedown", ev => {
+  // Intent: pointer events, so wells can be tapped or dragged across with a finger or pen as well as a mouse.
+  let last = "";
+  grid.addEventListener("pointerdown", ev => {
     const td = ev.target.closest("[data-well]"), row = ev.target.closest("[data-row]"), col = ev.target.closest("[data-col]");
     const [R, C] = NB_PLATES[p.format];
-    if (td) { painting = true; paint(td.dataset.well); ev.preventDefault(); }
+    if (td) { painting = true; last = td.dataset.well; paint(last); ev.preventDefault(); }
     if (row) for (let c = 1; c <= C; c++) paint(`${row.dataset.row}${c}`);
     if (col) for (let r = 0; r < R; r++) paint(`${nbRowName(r)}${col.dataset.col}`);
   });
-  grid.addEventListener("mouseover", ev => { const td = ev.target.closest("[data-well]"); if (painting && td) paint(td.dataset.well); });
-  const stop = () => { painting = false; };
-  document.addEventListener("mouseup", stop);
+  grid.addEventListener("pointermove", ev => {
+    if (!painting) return;
+    const td = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-well]");
+    if (td && td.dataset.well !== last && grid.contains(td)) { last = td.dataset.well; paint(last); }
+  });
+  const stop = () => { painting = false; last = ""; };
+  document.addEventListener("pointerup", stop); document.addEventListener("pointercancel", stop);
   const v = await m;
-  document.removeEventListener("mouseup", stop);
+  document.removeEventListener("pointerup", stop); document.removeEventListener("pointercancel", stop);
   if (v === "" || v === null) return v;
   p.title = T.value.trim();
   return nbPlateHtml(p);

@@ -50,6 +50,9 @@ body:not([data-area="analysis"]) .topbar .pill:not(.quit){display:none}
 .nbtree ol{margin-left:14px;border-left:1px solid var(--rule)}
 .nbrow{display:flex;align-items:center}
 .nbtwist{all:unset;width:18px;flex:none;text-align:center;cursor:pointer;color:var(--muted);font-size:12px}
+/* Intent: the side menu's button style (full width) must not apply to the expand arrow or to real buttons there. */
+.side .nbtwist{width:18px;flex:none;padding:0;display:inline-block;text-align:center}
+.side button.btn{display:inline-flex;width:auto;padding:8px 13px;border:1px solid var(--golddk);color:var(--golddk);font:400 11px var(--label);letter-spacing:.2em;text-transform:uppercase}
 .side .nbrow button:not(.nbtwist){padding:5px 8px;font-size:14.5px}
 .nblist{display:flex;flex-direction:column;gap:8px}
 .nbitem{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:96px 1fr auto;gap:14px;align-items:start;padding:12px 14px;background:var(--card);border:1px solid var(--rule)}
@@ -346,7 +349,7 @@ ol.sugg p{margin:4px 0 0}
 @media (max-width:820px){.style-picker,.topbar .pill{display:none}.topbar{gap:10px}}
 
 /* ---- default theme before the theme script runs: House Style 1: Creation (Entacmaea), light (generated from themes.json) ---- */
-:root{--bone:#FEFCFB;--card:#FFFEFE;--parch:#FCF1F2;--ink:#332026;--ink2:#433237;--muted:#7B6E72;--rule:#E4DFDF;--golddk:#AE586A;--gold:#E8768E;--goldlt:#EB8B9F;--crypt:#3F262D;--plum:#5E343E;--ox:#537C39;--wine:#537C39;--tinta:#FDF0F3;--tintb:#F0F2EC;--ok:#3F6B2E;--topink:#FCF8F5;--disabled:#B6AEB0;--display:"Quicksand",sans-serif;--body:"Nunito",sans-serif;--label:"Nunito",sans-serif;--mono:"JetBrains Mono",monospace;color-scheme:light}
+:root{--bone:#FFFFFF;--card:#FFFFFF;--parch:#F6F2F3;--ink:#1E1418;--ink2:#2E2327;--muted:#746A6E;--rule:#ECE7E8;--golddk:#B0566A;--gold:#E8768E;--goldlt:#E8768E;--crypt:#1E1418;--plum:#47262F;--ox:#4A7A30;--wine:#4A7A30;--tinta:#FDF1F4;--tintb:#EFF3EC;--ok:#3F6B2E;--topink:#FBF6F2;--disabled:#B3ADAF;--btnbg:#E8768E;--btnink:#1A1418;--display:"IBM Plex Sans",sans-serif;--body:"IBM Plex Sans",sans-serif;--label:"IBM Plex Mono",monospace;--mono:"IBM Plex Mono",monospace;color-scheme:light}
 
 /* ---- module playgrounds (from the SPLiTscape manual) ---- */
 .tries{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 26px}
@@ -414,8 +417,58 @@ details.guide .manual p,details.guide .manual li{max-width:none}
 .pgp-panels{display:grid;gap:18px;min-width:0}
 @media (max-width:1100px){.pgp{grid-template-columns:1fr}}
 
+/* ---- phones and small tablets: the sidebar becomes a drawer; the lab book fits a narrow, touch screen ---- */
+.menu-btn{display:none}
+@media (pointer:coarse){
+  .side button{padding:11px 10px}
+  .side .nbrow button:not(.nbtwist){padding:10px 8px}
+  .side .nbtwist{width:30px;height:34px;line-height:34px}
+  .nbtool{min-width:40px;height:40px}
+  .nbmenu button{width:34px;height:34px}
+  /* Intent: iPhone/iPad zoom the page in when a box with text under 16px gets the cursor, and stay zoomed. */
+  input,select,textarea{font-size:16px !important}
+}
+@media (max-width:820px){
+  body:not([data-area="home"]) .menu-btn{all:unset;display:inline-grid;place-items:center;width:40px;height:40px;font-size:22px;color:var(--topink);cursor:pointer;flex:none}
+  /* Intent: on phones the areas get their own row under the brand, so all four fit without scrolling. */
+  .topbar{padding:calc(4px + env(safe-area-inset-top)) 8px 0;gap:4px 8px;height:auto;flex-wrap:wrap}
+  .topbar .pill.quit{display:inline-flex;padding:6px 8px}
+  .areas{order:5;flex-basis:100%;margin:0;justify-content:space-between}
+  .areas button{padding:9px 4px;letter-spacing:.08em;font-size:10.5px}
+  nav.side{display:block;position:fixed;top:0;bottom:0;left:0;width:min(320px,86vw);z-index:45;transform:translateX(-105%);
+    transition:transform .2s ease;box-shadow:4px 0 20px rgba(0,0,0,.25);padding-top:calc(18px + env(safe-area-inset-top))}
+  body.drawer nav.side{transform:none}
+  body.drawer::after{content:"";position:fixed;inset:0;background:rgba(11,9,14,.4);z-index:44}
+  main{padding:16px 14px calc(60px + env(safe-area-inset-bottom))}
+  h1{font-size:28px}
+  .modal .box{width:100vw;max-height:94vh}
+  .modal .body{padding:8px 14px}
+  .btn{padding:10px 13px}
+  .nbitem{grid-template-columns:1fr;gap:4px}
+  .nbtags{justify-content:flex-start}
+  .nbsheet{padding:18px 16px}
+  .nbedit .nbsheet{padding:16px 14px;min-height:300px}
+  .nbtitle{font-size:22px}
+  .nbbar,.nbtablebar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  .nbbar{top:0}
+  /* Intent: colour menus can't hang out of a scrolling toolbar, so on phones they sit above the bottom of the screen. */
+  .nbmenu{position:fixed;left:10px;right:10px;top:auto;bottom:calc(80px + env(safe-area-inset-bottom));width:auto;z-index:60}
+  table.nbplate td,table.nbplate th{width:32px;height:30px;font-size:9px}
+  table.nbplate-384 td,table.nbplate-384 th{width:22px;height:20px;font-size:7px}
+  table.nbplate-6 td,table.nbplate-12 td,table.nbplate-24 td{width:56px;height:46px}
+  .nbgroup input[type=text]{width:100px}
+}
+table.nbplate td{touch-action:none}
+
 /* ---- printing (lab book entries and protocols): just the document, on white paper ---- */
 .nbprintonly{display:none}
+/* Everyome Pocket (phones and iPads, pocket.js): no run status or Quit (nothing runs there), and room for the
+   status bar when it is opened from the Home Screen. */
+body.pocket .topbar .pill{display:none !important}
+.pkqr svg{width:min(260px,70vw);height:auto;border-radius:6px}
+@media (min-width:821px){body.pocket .topbar{height:auto;min-height:58px;padding-top:env(safe-area-inset-top)}}
+body.pocket main{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+
 @media print{
   @page{margin:16mm 14mm}
   html,body{height:auto;background:#fff !important;color:#000}
@@ -435,3 +488,109 @@ details.guide .manual p,details.guide .manual li{max-width:none}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .tag{border:1px solid #999;color:#000}
 }
+
+/* ==== Instrument look (Dec 2026): the everyome.app style carried into the app ====
+   Intent: one quiet, precise look in every theme. Light top bar with a hairline, IBM Plex text, monospace labels,
+   hairline cards instead of coloured top borders, square buttons with the theme's bright colour as the one fill.
+   Colours all come from the theme (themes.json); this block only changes shapes, type and where colour is used. */
+body{font:400 15.5px/1.55 var(--body);color:var(--ink2);-webkit-font-smoothing:antialiased}
+.label{font:500 11px/1.4 var(--label);letter-spacing:.08em;color:var(--muted)}
+code,.mono{font-family:var(--mono)}
+
+/* top bar: the page itself, one ink hairline below */
+.topbar{background:var(--card);color:var(--ink);border-bottom:1px solid var(--ink);height:56px}
+/* Intent: on phones and iPads the areas wrap onto their own row (see "phones and small tablets"), so the bar grows;
+   the menu button uses ink, as the bar is now light. */
+@media (max-width:820px){.topbar{height:auto} body:not([data-area="home"]) .menu-btn{color:var(--ink)}}
+@media (min-width:821px){body.pocket .topbar{height:auto;min-height:56px}}
+.brand{font:400 20px "JetBrains Mono","IBM Plex Mono",monospace;color:var(--ink)}
+.brand-mark{width:26px;height:26px}
+.brand-word b{font-weight:700;color:var(--ink)}
+.pill{font:400 11px var(--mono);letter-spacing:.04em;text-transform:none;color:var(--muted);opacity:1;border:1px solid var(--rule)}
+.pill i{background:var(--rule)}
+.pill.on{color:var(--ink);border-color:var(--ink)}.pill.on i{background:var(--ox)}
+.pill.busy i{background:var(--gold)}
+.pill.quit:hover,.pill.quit:focus-visible{color:var(--golddk);border-color:var(--golddk)}
+.style-picker .label{color:var(--muted);opacity:1;font-size:10.5px}
+#theme-btn,.style-picker select{color:var(--ink);border:1px solid var(--rule);border-radius:0;font:13px var(--body)}
+#theme-btn:focus-visible,.style-picker select:focus{outline:2px solid var(--golddk)}
+#theme-list{border-radius:0;box-shadow:0 10px 28px rgba(0,0,0,.12)}
+#theme-list .tgroup{font:500 10.5px var(--label);letter-spacing:.08em}
+.tboxes{border-radius:0}
+.tdots i{border-color:var(--rule)}
+.tagline{font:400 13px var(--mono);color:var(--muted);opacity:1}
+/* lab-book areas and phone menu button on the light bar */
+.areas button{font:500 12px var(--label);letter-spacing:.04em;text-transform:none;color:var(--muted);opacity:1}
+.areas button:hover{color:var(--ink)}
+.areas button[aria-current="page"]{color:var(--ink);border-bottom-color:var(--gold)}
+.areas button:focus-visible{outline:2px solid var(--golddk)}
+body:not([data-area="home"]) .menu-btn{color:var(--ink)}
+.pill.quit{color:var(--ink2)}
+
+/* side navigation */
+nav.side{background:var(--card)}
+.medal{border:1px solid var(--rule);font:500 11.5px var(--mono);color:var(--ink);background:var(--card)}
+.side .grp .label{font-size:10.5px;letter-spacing:.08em}
+.side button{font-size:14.5px}
+.side button[aria-current="page"]{background:var(--parch);box-shadow:inset 2px 0 0 var(--gold)}
+.side .credit{font:400 12px/1.5 var(--body)}
+.side button.btn{font:500 13px var(--body);letter-spacing:0;text-transform:none;border-color:var(--ink);color:var(--ink);padding:7px 12px}
+.side button.btn:hover{background:var(--parch)}
+
+/* headings and text: sans, tight; no italics */
+h1{font:500 34px/1.08 var(--display);letter-spacing:-.025em}
+.lede{font:400 17px/1.55 var(--body);color:var(--muted)}
+h2{font:500 11px/1.4 var(--label);letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--ink)}
+.field small,.ctl .help,.pg .note,.pg .status{font-style:normal}
+.field>span{font-weight:500}
+
+/* cards: hairlines only */
+.card,.choice,.suitebox,.pg-card{border:1px solid var(--rule);border-top:1px solid var(--rule)}
+.choice:hover,.suitebox:hover{background:var(--parch);border-color:var(--ink)}
+.choice h3,.suitebox h3{font:500 19px var(--display);letter-spacing:-.01em}
+.metric b,.metrics .v{font:500 22px var(--display);letter-spacing:-.02em}
+.tries li{border-color:var(--rule)}
+.tries button{font:500 16px/1.3 var(--display)}
+
+/* forms */
+input[type=text],input[type=number],select{background:var(--card);border-radius:0}
+input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
+
+/* buttons: square, sentence case; primary is the one filled colour */
+.btn{font:500 13.5px var(--body);letter-spacing:0;text-transform:none;padding:10px 16px;border:1px solid var(--ink);color:var(--ink)}
+.btn:hover{background:var(--parch)}
+.btn.primary{background:var(--btnbg,var(--gold));color:var(--btnink,#1A1418);border:1px solid var(--btnbg,var(--gold))}
+.btn.primary:hover{background:var(--btnbg,var(--gold));filter:brightness(1.06)}
+.btn.danger{color:var(--ox);border-color:var(--ox)}
+.btn.small{padding:6px 10px;font-size:12.5px}
+.pg-reset{font:500 13px var(--body);letter-spacing:0;text-transform:none}
+.seg-btns{border-color:var(--rule)}
+.seg-btns button{font:500 11px var(--label);letter-spacing:.04em;text-transform:none;color:var(--ink)}
+.seg-btns button+button{border-left-color:var(--rule)}
+.seg-btns button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+
+/* tables, states, tags: monospace labels */
+th{font:500 10.5px var(--label);letter-spacing:.06em;border-bottom:1px solid var(--ink)}
+.state,.steps span,.tag,.metrics .n{font:500 10.5px var(--label);letter-spacing:.04em}
+.steps span.now{background:var(--parch)}
+.progress i{background:var(--gold)}
+
+/* code, logs, tooltips, notices */
+pre.log,pre.script{border-top:none;border-left:2px solid var(--ox)}
+.tip{border-top:none;font:12px var(--mono)}
+.notice{border-left:2px solid var(--gold);background:var(--parch)}
+.notice.warn{border-left-color:var(--ox)}
+.empty{font-style:normal}
+.modal .box{border-top:1px solid var(--ink)}
+#toast{border-top:none;border-left:3px solid var(--ox)}
+#toast.ok{border-left-color:var(--gold)}
+details.guide{border-left:2px solid var(--ox);background:var(--parch)}
+details.guide>summary{font:500 11px var(--label);letter-spacing:.06em;color:var(--ink)}
+svg .ax{font:11px var(--mono)}
+svg .axb{font:500 12px var(--body)}
+
+/* home page hero */
+.hero h1{font-size:52px;letter-spacing:-.035em;line-height:1}
+.hero-mark{width:64px;height:64px}
+@media (max-width:820px){.hero h1{font-size:36px}}
+.hero h1 .em{color:var(--golddk)}

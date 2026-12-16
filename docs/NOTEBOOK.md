@@ -35,6 +35,10 @@ buttons, keeping plate-map colours, shading and highlights. Protocol copies insi
 shows the version that was used. A line at the bottom gives the date printed, the file, and for protocols the version.
 Choose "Save as PDF" in the print dialog for a PDF.
 
+## On your phone or iPad
+
+Everyome Pocket keeps a copy of the lab book on a phone or iPad, works offline, and syncs with this computer over your Wi-Fi. See [POCKET.md](POCKET.md).
+
 ## How it is kept
 
 Every entry, protocol and log is an HTML file, so the lab book stays readable (and backed up) without Everyome; each

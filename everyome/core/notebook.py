@@ -504,3 +504,147 @@ def log_add(project: str, text: str = "", *, html: str | None = None, author: st
     meta.update(modified=_now(), version=int(meta.get("version") or 0) + 1)
     _write(p, meta, richtext.sanitize(body))
     return read(rel)
+
+
+# ------------------------------------------------------------------ sync with Everyome Pocket (phones and iPads)
+# Intent: the phone keeps its own copy and sends whole files back. Files are matched by id, so a move on either side
+# is followed; each side remembers the hash it last saw, so a file changed on both sides is noticed. Nothing is lost:
+# the Mac's version always goes to the history before the phone's version is written.
+import hashlib  # noqa: E402
+
+
+def _hash(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:20]
+
+
+def _doc_id(meta: dict, p: Path) -> str:
+    # Intent: entries written by hand outside Everyome may have no id; their path stands in until they are saved.
+    return str(meta.get("id") or "path:" + _rel(p))
+
+
+def _files_of(p: Path) -> list[dict]:
+    d = p.with_name(p.stem + "_files")
+    return [{"name": f.name, "size": f.stat().st_size} for f in sorted(d.iterdir()) if f.is_file()] if d.is_dir() else []
+
+
+def sync_manifest() -> dict:
+    """Every file the phone should have: id, path, hash and attachments; and every folder."""
+    docs = []
+    for f in _docs(root(), True):
+        meta, _ = _load(f)
+        docs.append({"id": _doc_id(meta, f), "path": _rel(f), "hash": _hash(f), "files": _files_of(f)})
+    folders = []
+    def walk(nodes):
+        for n in nodes:
+            folders.append(n["path"])
+            walk(n["children"])
+    walk(tree())
+    return {"docs": docs, "folders": folders}
+
+
+def _by_id(doc_id: str) -> Path | None:
+    if doc_id.startswith("path:"):
+        p = _inside(doc_id[5:])
+        return p if p.is_file() and ENTRY_RE.match(p.name) else None
+    for f in _docs(root(), True):
+        if _doc_id(_load(f)[0], f) == doc_id:
+            return f
+    return None
+
+
+def sync_get(doc_id: str) -> dict:
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("That file is no longer in the lab book.")
+    meta, body = _load(p)
+    return {"id": _doc_id(meta, p), "path": _rel(p), "hash": _hash(p), "meta": meta, "html": body, "files": _files_of(p)}
+
+
+def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", author: str = "") -> dict:
+    """Save a file sent by a phone. Returns it as saved, and conflict=True if it had also changed here since the phone
+    last saw it (the version from here is then in the history)."""
+    path = (path or "").strip().strip("/")
+    folder, _, name = path.rpartition("/")
+    if not ENTRY_RE.match(name) or not name.endswith(".html"):
+        raise NotebookError(f"{path} isn't a lab book file name.")
+    d = _folder_ok(folder)
+    kind = str(meta_in.get("type") or ("log" if name == LOG_NAME else "entry"))
+    if kind not in KINDS:
+        raise NotebookError("Unknown kind of file.")
+    p, conflict = _by_id(doc_id), False
+    if p is None and (d / name).exists():
+        q = d / name
+        if kind == "log":
+            p = q  # Intent: one daily log per project; the phone's copy and this one are the same log.
+        else:
+            stem, n = name[:-5], 2
+            while (d / f"{stem}-{n}.html").exists():
+                n += 1
+            name = f"{stem}-{n}.html"
+            # Intent: the entry's links to its own attachments follow its new name.
+            html = (html or "").replace(f"{stem}_files/", f"{stem}-{n}_files/")
+    if p is not None:
+        conflict = not base or _hash(p) != base
+        meta, _ = _load(p)
+        _keep_version(p, meta)
+        if p.parent != d and kind != "log":
+            target = d / p.name
+            if target.exists():
+                raise NotebookError(f"{_rel(target)} already exists.")
+            att = p.with_name(p.stem + "_files")
+            p.rename(target)
+            if att.is_dir():
+                att.rename(target.with_name(target.stem + "_files"))
+            p = target
+        q = p.with_suffix(".html")
+    else:
+        meta = {"id": doc_id if not doc_id.startswith("path:") else secrets.token_hex(6), "created": _now(),
+                "author": author or _user(), "links": [], "version": 0}
+        # Intent: credited to the person the phone is paired to; the phone only knows its own name.
+        for k in ("created", "links"):
+            if meta_in.get(k):
+                meta[k] = meta_in[k]
+        q = d / name
+    body = richtext.sanitize(html or "")
+    meta.update(type=kind, title=str(meta_in.get("title") or meta.get("title") or q.stem[11:]).strip(),
+                tags=[str(t) for t in meta_in.get("tags") or meta.get("tags") or []],
+                source=str(meta.get("source") or meta_in.get("source") or "everyome"),
+                modified=str(meta_in.get("modified") or _now()), modified_by=author or _user(),
+                version=max(int(meta.get("version") or 0) + 1, int(meta_in.get("version") or 1)),
+                protocols=_protocol_refs(body))
+    meta.setdefault("id", secrets.token_hex(6))
+    _write(q, meta, body)
+    if p is not None and q != p and p.exists():
+        p.unlink()
+    return {**sync_get(str(meta["id"])), "conflict": conflict}
+
+
+def sync_file_put(doc_id: str, name: str, data: bytes) -> dict:
+    """An attachment sent by a phone, saved under the name its entry already uses."""
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("Send the entry before its attachments.")
+    if len(data) > MAX_ATTACHMENT:
+        raise NotebookError("Attachments can be up to 50 MB.")
+    clean = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(name or "file").name).strip("._") or "file"
+    d = p.with_name(p.stem + "_files")
+    d.mkdir(exist_ok=True)
+    (d / clean).write_bytes(data)
+    return {"name": clean}
+
+
+def sync_file(doc_id: str, name: str) -> Path:
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("That file is no longer in the lab book.")
+    return attachment_file(_rel(p), name)
+
+
+def sync_folder(path: str) -> str:
+    """Make a folder a phone made (and its parents), if it isn't here yet."""
+    parts = [x for x in (path or "").strip("/").split("/") if x]
+    if not parts or any(clean_part(x) != x for x in parts):
+        raise NotebookError(f"Folder names can use letters, numbers, spaces and - _ . ( ); not '{path}'.")
+    d = _inside("/".join(parts))
+    d.mkdir(parents=True, exist_ok=True)
+    return _rel(d)

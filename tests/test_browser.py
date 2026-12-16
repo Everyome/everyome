@@ -295,3 +295,84 @@ def test_lab_book_project_entry_and_history(page):
     page.locator("[data-nbopen]").first.click()
     page.wait_for_selector("#nbedit")
     assert page.errors == []
+
+
+def test_pocket_on_a_phone(app, browser, tmp_path):
+    """Everyome Pocket at phone size: the lab book kept in the browser (project, entry with a photo, daily log), the
+    analysis picker and a manual, no way to start a run, and the Sync page, with no page errors."""
+    ctx = browser.new_context(base_url=app, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(f"page error: {e}"))
+    page.on("console", lambda m: page.errors.append(f"console: {m.text}") if m.type == "error" else None)
+    page.goto("/pocket")
+    page.wait_for_selector("#page h1")
+    assert page.locator("#quit").is_hidden() and page.locator("#pill-conn").is_hidden()
+    area(page, "Lab book")
+    page.locator("#page #nbproj").click()  # Intent: on a phone the sidebar's button is in the closed drawer.
+    page.locator("#nbfname").fill("Pocket project")
+    page.locator(".modal [data-v='1']").click()
+    page.locator("[data-new='entry']").click()
+    page.locator("#nbtitle").fill("On the bench")
+    page.locator("#nbpage").click()
+    page.keyboard.type("Gel photo below.")
+    photo = tmp_path / "image.png"
+    photo.write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                    "1f15c4890000000d49444154789c6360000002000005000154a24f5d0000000049454e44ae426082"))
+    page.locator("#nbfile").set_input_files(str(photo))
+    page.wait_for_selector("#nbpage img")
+    page.locator("#nbsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'On the bench'")
+    # Intent: the photo is shown from the phone's own storage (a blob), and the file keeps its relative link.
+    page.wait_for_function("() => document.querySelector('#nbsheet img')?.src.startsWith('blob:')")
+    assert page.locator("#nbsheet img").get_attribute("data-src").startswith("2")
+    page.locator("#nbback").click()
+    page.locator("#nblogadd").click()
+    page.locator("#nbpage").click()
+    page.keyboard.type("Started on the phone.")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbsheet section.nb-day")
+    # Kept after a reload: it's in the browser's storage, not the computer's lab book.
+    page.reload()
+    page.wait_for_selector("#page h1")
+    titles = page.evaluate("async () => (await EveryomePocket.api('/api/notebook/entries')).entries.map(e => e.title)")
+    assert "On the bench" in titles and "Pocket project: daily log" in titles
+    # Analysis: the picker and manuals, no runs.
+    area(page, "Analysis")
+    page.locator("#page .chip").first.click()
+    page.locator("#suggest").click()
+    page.wait_for_selector("#sugg li, #sugg p")
+    page.locator("#page [data-suite]").first.click()
+    page.wait_for_selector("#page h1")
+    assert page.locator("[data-pick]").count() == 0
+    if page.locator("[data-man]").count():
+        page.locator("[data-man]").first.click()
+        page.wait_for_selector(".card.manual h1, .card.manual h2")
+    area(page, "Settings")
+    page.wait_for_selector("#pkcode")
+    page.locator("#pkcode").fill("000000")
+    page.locator("#pkpair").click()
+    page.wait_for_selector("#toast:has-text('computer itself')")
+    page.errors = [e for e in page.errors if "405" not in e and "404" not in e]  # Intent: the refused pairing above is expected.
+    assert page.errors == []
+    ctx.close()
+
+
+def test_pocket_pairing_link_on_an_iphone(app, browser):
+    """Opened from the QR code's link in Safari on an iPhone, Pocket asks to be added to the Home Screen first (that app
+    keeps its own storage), and its manifest carries the code so the Home Screen app pairs itself."""
+    ctx = browser.new_context(base_url=app, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                              user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+                                         "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto("/pocket?pair=123456")
+    page.wait_for_selector("#pkhome")
+    assert "add everyome to your home screen" in page.locator("#pkhome").inner_text().lower()
+    assert page.locator('link[rel="manifest"]').get_attribute("href") == "/pocket.webmanifest?pair=123456"
+    # On the computer's own copy there is nothing to pair with, so choosing Safari explains that and clears the code.
+    page.locator("#pksafari").click()
+    page.wait_for_selector("#toast:has-text('computer itself')")
+    assert "pair=" not in page.url and errors == []
+    ctx.close()

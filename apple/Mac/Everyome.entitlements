@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Everyome for Mac: Developer ID (outside the Mac App Store), hardened runtime, not sandboxed, because it starts
+     the user's own Python with Everyome installed. No extra entitlements are needed for that or for the relay. -->
+<plist version="1.0">
+<dict/>
+</plist>
