@@ -39,7 +39,7 @@
         <h1>Every -ome,<br><span>for everyone.</span></h1>
         <p class="lede">Omics analysis you can point and click through, with every setting in reach. Run it on your own
           computer or your own Slurm account over SSH; your data stays where it is.</p>
-        <div class="actions"><a class="btn" href="#install">Install Everyome</a>
+        <div class="actions"><a class="btn" id="get" href="#install">Download Everyome</a>
           <a class="btn o" href="https://github.com/Everyome/everyome/blob/main/docs/INSTALL.md">Install guide</a></div>
         <div class="tag lab"><span style="--c:var(--acc)">Free</span><span style="--c:var(--acc2)">Open</span>
           <span style="--c:var(--acc)">For everyone</span><span style="--c:var(--acc2)">Learn as you explore</span></div>
@@ -88,9 +88,18 @@
     </section>
 
     <section class="blk grid" id="install">
-      <div class="side"><div class="lab">03 · Install</div><h2>One line. No admin rights.</h2></div>
+      <div class="side"><div class="lab">03 · Install</div><h2>Download it like any app. No admin rights.</h2></div>
       <div class="main">
-        <p class="small" style="margin-top:0">Open a terminal on macOS or Linux, paste this and press Return. It installs everything inside your home
+        <div class="actions" style="margin-bottom:14px">
+          <a class="btn" href="https://github.com/Everyome/everyome/releases/latest/download/Everyome.dmg">Download for Mac</a>
+          <a class="btn" href="https://github.com/Everyome/everyome/releases/latest/download/Everyome-Setup.exe">Download for Windows</a></div>
+        <p class="small" style="margin-top:0"><b>Mac</b> (macOS 14 or newer, Apple silicon or Intel): open Everyome.dmg and drag Everyome to
+          Applications. <b>Windows</b> (10 or 11): run Everyome-Setup.exe. The first time Everyome opens, it downloads its own Python and
+          analyses (about 1.5 GB, a few minutes) into your user folder; after that it opens straight away.</p>
+        <p class="small" id="unsigned">These downloads aren't signed yet, so the first time your computer warns you. On a Mac: if it says Apple
+          could not verify Everyome, choose Done, then open System Settings → Privacy &amp; Security and click <b>Open Anyway</b>. On Windows:
+          if it says Windows protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</p>
+        <p class="small"><b>Linux</b>, or from a terminal on a Mac: paste this and press Return. It installs everything inside your home
           folder and adds an Everyome icon, so afterwards you never need the terminal.</p>
         <pre class="term"><code>curl -fsSL https://everyome.app/install.sh | bash</code></pre>
         <p class="small"><a class="u" href="install.sh">Read the script</a> first if you like; it is short. New to the command line?
@@ -148,6 +157,11 @@
     document.querySelectorAll(".mk").forEach((e, i) => e.innerHTML = rings(rc, i ? 4.5 : 6));
     umap(document.getElementById("umap"), [mix(ink, bg, .25), a, mix(ink, bg, .5), b, mix(ink, bg, .68), mix(ink, bg, .4)]);
   }
+  // Intent: the top Download button fetches the file for this computer; Linux and phones go to the install section.
+  (() => { const ua = navigator.userAgent, get = document.getElementById("get"), rel = "https://github.com/Everyome/everyome/releases/latest/download/";
+    if (/iPhone|iPad|Android/.test(ua) || navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) return;
+    if (/Macintosh|Mac OS X/.test(ua)) { get.href = rel + "Everyome.dmg"; get.textContent = "Download for Mac"; }
+    else if (/Windows/.test(ua)) { get.href = rel + "Everyome-Setup.exe"; get.textContent = "Download for Windows"; } })();
   draw();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
   // Scheme picker: the app's house styles (schemes.json, written by site/schemes.py)

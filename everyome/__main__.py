@@ -3,6 +3,7 @@ its own window (everyome/window.py, needs the `window` extra)."""
 import argparse
 import json
 import os
+import sys
 import threading
 import time
 import urllib.request
@@ -49,6 +50,19 @@ def show_window(url: str, server: threading.Thread | None = None) -> bool:
     return problem is None
 
 
+def _log_when_windowless() -> None:
+    """Started with no console (Windows pythonw.exe, as the Start menu icon does): send messages to the same log file
+    the Mac app uses, ~/.everyome/logs/app.log, instead of nowhere (and so uvicorn doesn't fail on a missing stream)."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    from pathlib import Path
+    log = Path.home() / ".everyome" / "logs" / "app.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    f = open(log, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or f
+    sys.stderr = sys.stderr or f
+
+
 def main():
     ap = argparse.ArgumentParser(description="Everyome: every -ome, for everyone")
     ap.add_argument("--port", type=int, default=8777)
@@ -59,6 +73,7 @@ def main():
                     help="add an Everyome icon (Applications on macOS; the app menu and desktop on Linux), then stop")
     ap.add_argument("--remove-shortcut", action="store_true", help="remove the icon --shortcut added, then stop")
     a = ap.parse_args()
+    _log_when_windowless()
     if a.shortcut or a.remove_shortcut:
         from everyome.core import shortcut
         for line in (shortcut.create() if a.shortcut else shortcut.remove()):
@@ -76,7 +91,7 @@ def main():
         import setproctitle
         from everyome.core.slurm import proc_name
         # Intent: the app's process name says who started it, with the same prefix as job names (core/slurm.py).
-        setproctitle.setproctitle(proc_name(os.environ.get("USER", "user"), "everyome_app"))
+        setproctitle.setproctitle(proc_name(os.environ.get("USER") or os.environ.get("USERNAME") or "user", "everyome_app"))
     except ImportError:
         pass
     if not a.no_browser and not a.window:

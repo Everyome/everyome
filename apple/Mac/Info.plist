@@ -13,6 +13,8 @@
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+	<!-- The Everyome version first launch installs at least (installers/mac/build.sh sets it; Setup.swift reads it). -->
+	<key>EveryomeVersion</key><string>$(EVERYOME_VERSION)</string>
 	<key>NSHumanReadableCopyright</key><string>Created by Helen R Horkan PhD. GPL-3.0-or-later.</string>
 </dict>
 </plist>

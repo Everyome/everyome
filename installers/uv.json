@@ -1,0 +1,18 @@
+{
+  "_comment": "uv (Apache-2.0 or MIT, https://github.com/astral-sh/uv) bundled in the Mac and Windows installers to set up Python and Everyome on first launch. Checksums are uv's published .sha256 files; fetch_uv.py refuses anything else. To update: change version, then run python installers/fetch_uv.py --repin.",
+  "version": "0.13.17",
+  "files": {
+    "uv-aarch64-apple-darwin.tar.gz": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-aarch64-apple-darwin.tar.gz",
+      "sha256": "12d7e5283a4107716389940d8b7b9eff3e5e8152edf3cf51b26d3a7b6736b4ab"
+    },
+    "uv-x86_64-apple-darwin.tar.gz": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-x86_64-apple-darwin.tar.gz",
+      "sha256": "eb37547e938896bcaa35fb0d7e52b41cb5f62cf4e41f5ea5cc676216e8ef25ff"
+    },
+    "uv-x86_64-pc-windows-msvc.zip": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-x86_64-pc-windows-msvc.zip",
+      "sha256": "36f0b1614657755db8782842a627bc56f293a6275cfc5d14fa2d62b215646a55"
+    }
+  }
+}

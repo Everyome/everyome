@@ -51,7 +51,8 @@ targets:
           - $(SRCROOT)/Pocket/Web/pocket.html
         basedOnDependencyAnalysis: false
 
-  # Mac: menu-bar app that starts Everyome and lets paired phones sync through the managed firewall.
+  # Mac: windowed app that sets up its own Python on first launch, starts Everyome, and lets paired phones sync through
+  # the managed firewall. Downloadable build: installers/mac/build.sh (adds uv, signs, makes Everyome.dmg).
   EveryomeMac:
     type: application
     platform: macOS
@@ -67,3 +68,4 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: Mac/Everyome.entitlements
         ENABLE_HARDENED_RUNTIME: YES   # needed for notarization
+        EVERYOME_VERSION: ""           # set by installers/mac/build.sh from everyome/__init__.py

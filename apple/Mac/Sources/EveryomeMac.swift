@@ -1,5 +1,6 @@
-// Everyome for Mac: a normal Mac app (Dock icon, its own window, menus) that starts Everyome, shows it in its own
-// window (WebWindow.swift), and lets paired phones and iPads sync through it (Relay.swift). Quitting here quits
+// Everyome for Mac: a normal Mac app (Dock icon, its own window, menus) that sets up its own Python on first launch
+// (Setup.swift), starts Everyome, shows it in its own window (WebWindow.swift), and lets paired phones and iPads sync
+// through it (Relay.swift). Quitting here quits
 // Everyome too; closing the window keeps it running so phones can still sync, and the Dock icon brings it back.
 // Created by Helen R Horkan PhD. GPL-3.0-or-later.
 import SwiftUI
@@ -13,6 +14,9 @@ struct EveryomeMac: App {
         // Intent: the window is made in AppKit (Runner.windows); this scene only carries the menus.
         Settings { EmptyView() }
             .commands {
+                CommandGroup(after: .appInfo) {
+                    Button("Update Everyome…") { runner.update() }
+                }
                 CommandGroup(replacing: .newItem) {
                     Button("Show Everyome Window") { runner.showWindow() }.keyboardShortcut("0")
                 }
@@ -22,6 +26,7 @@ struct EveryomeMac: App {
                 CommandGroup(replacing: .help) {
                     Button("Open Everyome in Browser") { NSWorkspace.shared.open(Runner.url) }
                     Button("Show Log") { NSWorkspace.shared.open(Runner.log) }
+                    Button("Show Setup Log") { NSWorkspace.shared.open(Setup.log) }
                     Button("Choose Python…") { runner.choosePython() }
                 }
             }
@@ -38,18 +43,27 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
     private var python: Process?
     private var relays: [Relay] = []
     private var quitting = false
+    private var setupWindow: NSWindow?
 
-    /// The Python that has Everyome installed. Saved after the first choice; default is the usual venv.
-    var pythonPath: String {
-        get {
-            UserDefaults.standard.string(forKey: "python")
-                ?? FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Desktop/Everyome/everyome/.venv/bin/python").path
-        }
+    /// A Python the user chose (Help → Choose Python…), for people who installed Everyome themselves.
+    var chosenPython: String? {
+        get { UserDefaults.standard.string(forKey: "python") }
         set { UserDefaults.standard.set(newValue, forKey: "python") }
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // Intent: `Everyome --setup-only` does the first-launch setup with no window and exits (used by CI and
+        // installers/mac/build.sh --test to check a built app end to end).
+        if CommandLine.arguments.contains("--setup-only") {
+            NSApp.setActivationPolicy(.prohibited)
+            Task {
+                do {
+                    try await Setup.run(Setup.steps(upgrade: false), onStep: { print("step \($0 + 1)") }, onLine: { print($0) })
+                    exit(0)
+                } catch { print(error.localizedDescription); exit(1) }
+            }
+            return
+        }
         NSApp.setActivationPolicy(.regular)   // Dock icon and menu bar, like any Mac app
         Task { await start() }
     }
@@ -63,9 +77,15 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
             warnAlreadyRunning()
             return
         }
-        guard FileManager.default.isExecutableFile(atPath: pythonPath) else {
-            status = "Can't find Python for Everyome."
-            choosePython()
+        // Intent: the user's own Python if they chose one; otherwise Everyome's own, set up (or refreshed after the app
+        // was updated) first.
+        let pythonPath: String
+        if let own = chosenPython, FileManager.default.isExecutableFile(atPath: own) {
+            pythonPath = own
+        } else if Setup.isSetUp && !Setup.needsRefresh {
+            pythonPath = Setup.python.path
+        } else {
+            runSetup(upgrade: false)
             return
         }
         try? FileManager.default.createDirectory(at: Runner.log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -81,9 +101,15 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
         p.environment = env
         p.standardOutput = out
         p.standardError = out
-        p.terminationHandler = { [weak self] _ in
+        p.terminationHandler = { [weak self] ended in
             // Intent: Quit on the Everyome page stops Python; the app goes with it.
-            Task { @MainActor in if !(self?.quitting ?? true) { self?.quitting = true; NSApp.terminate(nil) } }
+            Task { @MainActor in
+                // Intent: only when the Python this app is using stops by itself (Quit on the page); not when Update
+                // or Choose Python stopped it on purpose (they clear `python` first).
+                guard let self, !self.quitting, self.python === ended else { return }
+                self.quitting = true
+                NSApp.terminate(nil)
+            }
         }
         do { try p.run() } catch {
             status = "Everyome didn't start: \(error.localizedDescription)"
@@ -139,14 +165,93 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
 
     func choosePython() {
         let panel = NSOpenPanel()
-        panel.message = "Choose the Python that runs Everyome (usually everyome/.venv/bin/python)."
+        panel.message = "Choose a Python that has Everyome installed (for example ~/miniforge3/envs/everyome/bin/python)."
         panel.showsHiddenFiles = true
         panel.canChooseDirectories = false
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let u = panel.url {
-            pythonPath = u.path
-            Task { await start() }
+            chosenPython = u.path
+            setupWindow?.close()
+            setupWindow = nil
+            Task { await restart() }
         }
+    }
+
+    // MARK: Setup and updates
+
+    /// Shows the setup window and runs the steps; on success opens Everyome.
+    func runSetup(upgrade: Bool) {
+        let model = SetupModel()
+        model.steps = Setup.steps(upgrade: upgrade)
+        let go: () -> Void = { [weak self] in
+            model.failure = nil
+            model.current = 0
+            Task { @MainActor in
+                do {
+                    try await Setup.run(model.steps,
+                                        onStep: { i in Task { @MainActor in model.current = i } },
+                                        onLine: { l in Task { @MainActor in model.lastLine = l } })
+                    model.done = true
+                    try? await Task.sleep(for: .milliseconds(600))
+                    self?.setupWindow?.close()
+                    self?.setupWindow = nil
+                    await self?.start()
+                } catch {
+                    model.failure = error.localizedDescription
+                }
+            }
+        }
+        let view = SetupView(model: model, upgrade: upgrade, retry: go, chooseOwn: { [weak self] in self?.choosePython() })
+        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+        w.title = upgrade ? "Update Everyome" : "Set up Everyome"
+        w.styleMask = [.titled, .closable, .miniaturizable]
+        w.isReleasedWhenClosed = false
+        w.center()
+        setupWindow = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        go()
+    }
+
+    /// Everyome → Update Everyome…: newest Everyome from PyPI into the app's own environment, then start again.
+    func update() {
+        let a = NSAlert()
+        if chosenPython != nil {
+            a.messageText = "Everyome runs from your own Python"
+            a.informativeText = "Update it the way you installed it, for example: pip install -U \"everyome[all]\"."
+            a.runModal()
+            return
+        }
+        a.messageText = "Update Everyome?"
+        a.informativeText = "Everyome closes, gets the newest version, and opens again. Your projects and lab book "
+            + "stay as they are; jobs on the cluster keep running."
+        a.addButton(withTitle: "Update")
+        a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            await stopPython()
+            runSetup(upgrade: true)
+        }
+    }
+
+    /// Stops Everyome's Python (as Quit would) without closing the app, then starts it again.
+    func restart() async {
+        await stopPython()
+        await start()
+    }
+
+    private func stopPython() async {
+        guard let p = python else { return }
+        python = nil
+        relays.forEach { $0.stop() }
+        relays = []
+        var r = URLRequest(url: Runner.url.appendingPathComponent("api/quit"))
+        r.httpMethod = "POST"
+        r.setValue("quit", forHTTPHeaderField: "x-everyome")
+        r.timeoutInterval = 3
+        _ = try? await URLSession.shared.data(for: r)
+        for _ in 0..<50 where p.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        if p.isRunning { p.terminate() }
     }
 
     // MARK: Window and quitting

@@ -126,3 +126,34 @@ jobs:
   installer:
     needs: wait-for-pypi
     uses: ./.github/workflows/install.yml
+
+  # Intent: the downloadable apps, built and installed fresh against the version now on PyPI (installers.yml).
+  apps:
+    needs: wait-for-pypi
+    uses: ./.github/workflows/installers.yml
+    secrets: inherit
+
+  # Intent: a GitHub release holding the apps under fixed names, so everyome.app's Download buttons
+  # (releases/latest/download/Everyome.dmg and Everyome-Setup.exe) always get the newest. Not marked pre-release, or
+  # "latest" would skip it while every version is still an alpha.
+  github-release:
+    needs: [build, apps]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # Intent: only to create the release and attach the two files.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Everyome*
+          path: apps/
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" apps/Everyome.dmg apps/Everyome-Setup.exe \
+            --repo "$GITHUB_REPOSITORY" --latest --title "Everyome $VERSION" --notes "Everyome $VERSION.
+
+          **Mac:** Everyome.dmg (Apple silicon and Intel; macOS 14 or newer). **Windows:** Everyome-Setup.exe (Windows 10 or 11, 64-bit). On first open each sets up its own Python and Everyome's analyses (about 1.5 GB). Linux, or any computer from a terminal: see https://everyome.app.
+
+          Also on PyPI: https://pypi.org/project/everyome/$VERSION/"
