@@ -150,6 +150,11 @@ def connect(b: dict = Body(...)):
     if S.backend:
         S.backend.close()
     S.session, S.local, S.project, S.run = None, None, None, None
+    if b.get("mode") == "demo" and os.name == "nt":
+        # Intent: the demo cluster's pretend Slurm runs bash job scripts and Unix process groups.
+        raise HTTPException(400, "The demo cluster runs on macOS and Linux. On Windows, try it in WSL (Windows Subsystem "
+                                 "for Linux): https://github.com/Everyome/everyome/blob/main/docs/INSTALL.md#windows. "
+                                 "This computer and your own cluster work here.")
     if b.get("mode") in ("local", "demo"):
         try:
             find_bash()

@@ -289,10 +289,12 @@ the terminal printed (leave out anything private, such as passwords or file path
 
 The easiest way is [Everyome-Setup.exe](#download-the-app). Everyome's tests run on Windows too. What differs there:
 
-- **Analyses run on your cluster** over SSH, as on a Mac, and the lab book works as everywhere. The tools that run
-  on the computer itself (primer design, qPCR, the genome viewer) and the **Demo cluster** use bash commands, which
-  Windows doesn't have: install [Git for Windows](https://gitforwindows.org) (the default choices are fine) and
-  Everyome uses its bash. Without it, Everyome says so when you choose This computer or Demo cluster.
+- **Analyses run on your cluster** over SSH, as on a Mac, and the lab book and phone sync work as everywhere. The
+  tools that run on the computer itself (primer design, qPCR, the genome viewer) need
+  [Git for Windows](https://gitforwindows.org) (the default choices are fine), whose bash Everyome uses; without it,
+  Everyome says so when you choose This computer.
+- **The Demo cluster** (every analysis with example data, no cluster needed) runs on macOS and Linux only. On Windows,
+  try it in WSL (below).
 - **BAM files** in the genome viewer need pysam, which has no Windows version; use bigWig or bedGraph coverage instead.
 - **Single-cell ATAC** sessions run on the cluster (snapATAC2 has no Windows version).
 - Each command to the cluster opens its own SSH connection (Windows' SSH can't share one), so a cluster with
