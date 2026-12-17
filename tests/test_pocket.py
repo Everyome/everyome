@@ -70,7 +70,8 @@ def test_pairing_code_is_single_use_and_limited(phone):
     assert phone.get("/api/sync/hello", headers=h).json()["device"] == "Lab iPad"
     stored = pocket.DEVICES.read_text()
     assert h["authorization"][7:] not in stored  # only the token's hash is kept
-    assert oct(pocket.DEVICES.stat().st_mode)[-3:] == "600"
+    # Intent: owner-only file modes on macOS and Linux; on Windows the user's own profile folder keeps them private.
+    assert os.name == "nt" or oct(pocket.DEVICES.stat().st_mode)[-3:] == "600"
     code = pocket.new_code()["code"]
     phone.post("/api/sync/pair", json={"code": code, "name": "x"})
     assert phone.post("/api/sync/pair", json={"code": code, "name": "y"}).status_code == 400  # used once
@@ -156,8 +157,8 @@ def test_certificate_is_limited_to_local_names_and_private_addresses(nb):
     srv = subprocess.run(["openssl", "x509", "-in", str(c["crt"]), "-noout", "-text"], capture_output=True, text=True).stdout
     assert f"DNS:{c['host']}" in srv and "127.0.0.1" not in srv
     for k in ("ca.key", "server.key"):
-        assert oct((pocket.HOME / k).stat().st_mode)[-3:] == "600"
-    assert oct(pocket.HOME.stat().st_mode)[-3:] == "700"
+        assert os.name == "nt" or oct((pocket.HOME / k).stat().st_mode)[-3:] == "600"
+    assert os.name == "nt" or oct(pocket.HOME.stat().st_mode)[-3:] == "700"
     assert "rsaEncryption" in ca and "rsaEncryption" in srv  # never EC keys with explicit parameters (LibreSSL), which phones reject
     again = pocket.certs()
     assert again["fingerprint"] == c["fingerprint"]  # made once, then reused

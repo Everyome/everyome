@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from everyome import __version__
 
 from . import benchling, community, demo, modules, notebook, pipelines, pocket, projects, records, runs, sessions, slurm, suites
-from .backends import LocalBackend, SSHBackend, describe_ssh_error
+from .backends import LocalBackend, SSHBackend, describe_ssh_error, find_bash
 from .session import TOKEN_HEADER, call_engine, load_engine, result_file
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -150,6 +150,11 @@ def connect(b: dict = Body(...)):
     if S.backend:
         S.backend.close()
     S.session, S.local, S.project, S.run = None, None, None, None
+    if b.get("mode") in ("local", "demo"):
+        try:
+            find_bash()
+        except RuntimeError as e:
+            raise HTTPException(400, str(e))
     if b.get("mode") == "local":
         # Intent: no cluster at all. Modules that run on this computer work; cluster modules say they need one.
         root = S.local_root

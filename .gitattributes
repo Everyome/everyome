@@ -1,0 +1,2 @@
+# Intent: cmd.exe needs Windows line endings to find labels reliably (installers/windows/setup.cmd).
+installers/windows/*.cmd text eol=crlf

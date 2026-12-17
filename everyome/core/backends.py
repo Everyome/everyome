@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import socket
 import subprocess
 from dataclasses import dataclass
@@ -83,28 +84,52 @@ class Backend:
         pass
 
 
+GIT_FOR_WINDOWS = "https://gitforwindows.org"
+
+
+def find_bash() -> str:
+    """The bash that runs this computer's commands. Windows has none built in, so use Git for Windows' bash; never
+    System32's bash.exe, which starts WSL's Linux, where this computer's folders have other names. RuntimeError, in
+    plain words, when there is none."""
+    if os.name != "nt":
+        return "bash"
+    found = shutil.which("bash")
+    candidates = [found] if found and "system32" not in found.lower() else []
+    for base in [os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), os.environ.get("LOCALAPPDATA") and
+                 os.path.join(os.environ["LOCALAPPDATA"], "Programs")]:
+        if base:
+            candidates.append(os.path.join(base, "Git", "bin", "bash.exe"))
+    for c in candidates:
+        if c and os.path.isfile(c):
+            return c
+    raise RuntimeError("On Windows, running analyses on this computer needs Git for Windows, which brings the bash "
+                       f"commands Everyome uses ({GIT_FOR_WINDOWS}; the default choices are fine). Install it, then "
+                       "connect again. Analyses on your cluster and the lab book work without it.")
+
+
 class LocalBackend(Backend):
     """This computer: a working folder, optionally with fake Slurm commands (the demo cluster)."""
 
     def __init__(self, root: Path, fake_slurm_bin: Path | None = None, label: str = "this computer"):
         self.root = root
         self.label = label
+        self.bash = find_bash()
         self.env = dict(os.environ)
         if fake_slurm_bin:
             self.env["PATH"] = f"{fake_slurm_bin}{os.pathsep}{self.env.get('PATH', '')}"
             self.env["FAKE_SLURM_HOME"] = str(root / ".slurm")
         # Intent: jobs import this same copy of Everyome, as they would from a cluster install.
         self.env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parents[2]), self.env.get("PYTHONPATH")]))
-        self.user = os.environ.get("USER", "user")
+        self.user = os.environ.get("USER") or os.environ.get("USERNAME") or "user"
         self.host = "localhost"
 
     def run(self, cmd, timeout=60, stdin=None):
-        p = subprocess.run(["bash", "-c", cmd], cwd=self.root, env=self.env, input=stdin,
+        p = subprocess.run([self.bash, "-c", cmd], cwd=self.root, env=self.env, input=stdin,
                            capture_output=True, timeout=timeout)
         return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
     def run_bytes(self, cmd, timeout=120):
-        p = subprocess.run(["bash", "-c", cmd], cwd=self.root, env=self.env, capture_output=True, timeout=timeout)
+        p = subprocess.run([self.bash, "-c", cmd], cwd=self.root, env=self.env, capture_output=True, timeout=timeout)
         return p.returncode, p.stdout, p.stderr.decode(errors="replace")
 
     def tunnel(self, node, remote_port):

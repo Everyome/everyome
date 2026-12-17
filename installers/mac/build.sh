@@ -29,6 +29,7 @@ APP="$OUT/xcode/Release/Everyome.app"
 
 # 2. uv, checked against installers/uv.json, next to the app's own program.
 python3 installers/fetch_uv.py mac "$APP/Contents/MacOS" >/dev/null
+cp installers/LICENSE-uv LICENSE "$APP/Contents/Resources/"
 
 # 3. Sign: uv first, then the app around it (hardened runtime, timestamp) when there is a Developer ID.
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then

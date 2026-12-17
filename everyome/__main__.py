@@ -63,7 +63,18 @@ def _log_when_windowless() -> None:
     sys.stderr = sys.stderr or f
 
 
+def _utf8_on_windows() -> None:
+    """Windows reads and writes text as cp1252 unless Python runs in UTF-8 mode, which breaks manuals, guides and lab
+    book entries with characters outside it. Start again in UTF-8 mode (and pass it on to anything Everyome starts)."""
+    if os.name != "nt" or sys.flags.utf8_mode:
+        return
+    import subprocess
+    os.environ["PYTHONUTF8"] = "1"
+    raise SystemExit(subprocess.call([sys.executable, "-X", "utf8", "-m", "everyome", *sys.argv[1:]]))
+
+
 def main():
+    _utf8_on_windows()
     ap = argparse.ArgumentParser(description="Everyome: every -ome, for everyone")
     ap.add_argument("--port", type=int, default=8777)
     ap.add_argument("--no-browser", action="store_true", help="do not open a browser window")

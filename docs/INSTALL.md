@@ -1,13 +1,51 @@
 # Installing Everyome
 
-Three ways in:
+Four ways in:
 
-- **[One-line install](#one-line-install)**: the easiest. One command does everything.
+- **[Download the app](#download-the-app)** for Mac or Windows: the easiest. Install it like any other app.
+- **[One-line install](#one-line-install)** for Linux (or a Mac, from the terminal). One command does everything.
 - **[Quick install](#quick-install)** if you already use Python and the command line.
 - **[Step by step](#step-by-step-for-people-new-to-the-command-line)** if you have never used a terminal and want to
   see each step. No experience needed; it takes about 15 minutes, most of it waiting for downloads.
 
-Everyome runs on **macOS** and **Linux**. Windows is not tested yet (see [Windows](#windows)).
+Everyome runs on **macOS**, **Linux** and **Windows** (see [Windows](#windows) for what differs there).
+
+---
+
+## Download the app
+
+From https://everyome.app, or directly:
+
+- **Mac** (macOS 14 or newer, Apple silicon or Intel):
+  [Everyome.dmg](https://github.com/Everyome/everyome/releases/latest/download/Everyome.dmg). Open it and drag
+  **Everyome** onto **Applications**, then open Everyome from Applications or Launchpad.
+- **Windows** (10 or 11, 64-bit):
+  [Everyome-Setup.exe](https://github.com/Everyome/everyome/releases/latest/download/Everyome-Setup.exe). Run it and
+  follow the steps. Everyome is then in the Start menu.
+
+The first time, Everyome downloads its own copy of Python and every analysis (about 1.5 GB; a few minutes) into your
+user folder: `~/Library/Application Support/Everyome` on a Mac, `%LOCALAPPDATA%\Programs\Everyome` on Windows. It
+needs no administrator password and doesn't touch any Python or conda you already have. After that it opens straight
+away, in its own window.
+
+**The first-time warning.** The downloads aren't signed with Apple's or Microsoft's paid certificates yet, so your
+computer warns you once:
+
+- **Mac:** "Apple could not verify Everyome…". Click **Done**, open **System Settings → Privacy & Security**, scroll
+  down and click **Open Anyway** next to the message about Everyome, then confirm. Afterwards it opens normally.
+- **Windows:** "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+**Updating.** Mac: **Everyome → Update Everyome…** in the menu bar. Windows: **Update Everyome** in the Start menu.
+Either gets the newest Everyome from PyPI; your projects and lab book stay as they are. Downloading and installing a
+newer app also works.
+
+**Removing.** Mac: drag Everyome from Applications to the Bin, and delete `~/Library/Application Support/Everyome`.
+Windows: Settings → Apps → Everyome → Uninstall (this removes its Python too). Your projects (`~/Everyome`) and
+settings (`~/.everyome`) are kept on both; delete them as well if you want everything gone.
+
+**Already installed Everyome another way?** On a Mac, the app can use that instead: in the setup window click
+**Use a Python I already have…** (or later Help → Choose Python…) and pick the `python` in your Everyome environment,
+for example `~/miniforge3/envs/everyome/bin/python`.
 
 ---
 
@@ -249,15 +287,23 @@ the terminal printed (leave out anything private, such as passwords or file path
 
 ## Windows
 
-Everyome has not been tested on Windows yet. The likely route is **WSL** (Windows Subsystem for Linux), which runs
-Linux inside Windows: open **PowerShell** as administrator, run `wsl --install`, restart, open the **Ubuntu** app it
-adds, and follow the Linux steps above in that window. Then open http://127.0.0.1:8777 in your Windows browser. If you
-try this, please tell us how it went (issues link above).
+The easiest way is [Everyome-Setup.exe](#download-the-app). Everyome's tests run on Windows too. What differs there:
 
-Everyome may also run in Windows itself, in a Python from python.org or Miniforge, using the analyses that run on the
-cluster or this computer's own tools (primer design, qPCR, the genome viewer). With `pip install "everyome[window]"`,
-`everyome --window` opens it in its own window using WebView2 (see [Everyome in its own window](#everyome-in-its-own-window)).
-This is untested too; the Windows icon (`everyome --shortcut`) isn't available yet.
+- **Analyses run on your cluster** over SSH, as on a Mac, and the lab book works as everywhere. The tools that run
+  on the computer itself (primer design, qPCR, the genome viewer) and the **Demo cluster** use bash commands, which
+  Windows doesn't have: install [Git for Windows](https://gitforwindows.org) (the default choices are fine) and
+  Everyome uses its bash. Without it, Everyome says so when you choose This computer or Demo cluster.
+- **BAM files** in the genome viewer need pysam, which has no Windows version; use bigWig or bedGraph coverage instead.
+- **Single-cell ATAC** sessions run on the cluster (snapATAC2 has no Windows version).
+- Each command to the cluster opens its own SSH connection (Windows' SSH can't share one), so a cluster with
+  two-factor sign-in asks more often; an SSH key avoids that.
+
+Everything, including the Demo cluster, also works in **WSL** (Windows Subsystem for Linux), which runs Linux inside
+Windows: open **PowerShell** as administrator, run `wsl --install`, restart, open the **Ubuntu** app it adds, and
+follow the Linux steps above in that window. Then open http://127.0.0.1:8777 in your Windows browser.
+
+From a terminal instead of the Setup: `pip install "everyome[all,window]"` in a Python from python.org or Miniforge,
+then `everyome --window` (see [Everyome in its own window](#everyome-in-its-own-window)).
 
 ## On your cluster
 

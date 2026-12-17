@@ -92,6 +92,6 @@ def test_mac_app_compiles():
     # Intent: the Mac app (window, menus, relay) builds; it is run by hand (it starts Everyome and listens on the network).
     out = Path(os.environ.get("TMPDIR", "/tmp")) / f"everyome-mac-{os.getpid()}"
     try:
-        _swift(out, "Mac/Sources/EveryomeMac.swift", "Mac/Sources/WebWindow.swift", "Mac/Sources/Relay.swift")
+        _swift(out, "Mac/Sources/EveryomeMac.swift", "Mac/Sources/WebWindow.swift", "Mac/Sources/Relay.swift", "Mac/Sources/Setup.swift")
     finally:
         out.unlink(missing_ok=True)

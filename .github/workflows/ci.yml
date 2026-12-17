@@ -15,6 +15,9 @@ on:
         description: "Also test on Windows (the Setup.exe app; Windows minutes count twice)"
         type: boolean
         default: true
+# Intent: tests import Everyome directly, so on Windows they need UTF-8 mode as `everyome` itself uses (__main__.py).
+env:
+  PYTHONUTF8: "1"
 jobs:
   test:
     runs-on: ${{ matrix.os }}

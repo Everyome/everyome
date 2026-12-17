@@ -1,6 +1,7 @@
 """Lab book: entries, protocols and daily logs as HTML files, version history, cleaning what goes in, safety of paths,
 the app's routes, and the MCP server for AI assistants."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -153,7 +154,9 @@ def test_routes(nb):
 
 
 def _mcp(nb, messages):
-    env = {"EVERYOME_NOTEBOOK": str(nb), "PATH": "/usr/bin:/bin", "HOME": str(nb.parent)}
+    env = {"EVERYOME_NOTEBOOK": str(nb), "PATH": "/usr/bin:/bin", "HOME": str(nb.parent),
+           # Intent: Windows can't start Python without SYSTEMROOT; USERPROFILE is its HOME.
+           **{k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ}, "USERPROFILE": str(nb.parent)}
     p = subprocess.run([sys.executable, "-m", "everyome.notebook_mcp"], input="\n".join(json.dumps(m) for m in messages) + "\n",
                        capture_output=True, text=True, env=env, timeout=60)
     return [json.loads(x) for x in p.stdout.splitlines() if x.strip()]

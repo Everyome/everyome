@@ -153,6 +153,9 @@ class Server:
 
 def main():
     srv = Server()
+    # Intent: MCP messages are UTF-8 JSON lines; Windows would otherwise use cp1252 and "\r\n".
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         line = line.strip()
         if not line:

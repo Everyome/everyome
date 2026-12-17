@@ -37,7 +37,10 @@ only pass after the upload; cancel it on the branch).
    - waits for a maintainer's approval (*Review deployments*, then *Approve and deploy*). This is the moment
      of upload, so look over the run first;
    - uploads `everyome-pipelines`, then `everyome`;
-   - waits for PyPI to list them, then runs the one-line installer on new Linux and macOS machines.
+   - waits for PyPI to list them, then runs the one-line installer on new Linux and macOS machines;
+   - builds the downloadable apps (`installers.yml`: `Everyome.dmg` and `Everyome-Setup.exe`), installs each on a
+     fresh Mac and Windows machine the way a new user would, and attaches them to a GitHub release named after the
+     tag. everyome.app's Download buttons point at `releases/latest/download/…`, so they get these at once.
 
    The same tag push also runs the full CI on Linux and macOS.
 3. Check https://pypi.org/project/everyome/ and https://pypi.org/project/everyome-pipelines/.
@@ -57,7 +60,17 @@ can never be uploaded again, even after deleting it from PyPI; fix mistakes with
 2. On GitHub: repository *Settings*, *Environments*, *New environment* named `pypi`. Under *Deployment protection
    rules*, tick *Required reviewers* and add the maintainers. Under *Deployment branches and tags*, choose
    *Selected branches and tags* and add the tag rule `v*`.
-3. Once a release has gone out this way, delete the project tokens on PyPI (*Account settings*, *API tokens*) and
+3. Signing the downloadable apps (optional; until then people see a one-time warning, which
+   `docs/INSTALL.md` and everyome.app explain). Add these as repository secrets (*Settings*, *Secrets and variables*,
+   *Actions*) and `installers.yml` signs by itself:
+   - **Mac** (needs the Apple Developer Program, $99 a year): a *Developer ID Application* certificate exported from
+     Keychain Access as a .p12, base64-encoded (`base64 -i cert.p12 | pbcopy`) as `MAC_CERT_P12`, its password as
+     `MAC_CERT_PASSWORD`; and an App Store Connect API key (*Users and Access*, *Integrations*, *Team Keys*, role
+     Developer) for notarizing: the .p8 base64-encoded as `NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER`.
+   - **Windows**: a code-signing certificate as a .pfx, base64-encoded as `WINDOWS_CERT_PFX`, and its password as
+     `WINDOWS_CERT_PASSWORD`. Certificates kept in a hardware token or a cloud service (such as Microsoft's Artifact
+     Signing) need a different signing step in `installers.yml`.
+4. Once a release has gone out this way, delete the project tokens on PyPI (*Account settings*, *API tokens*) and
    from `~/.pypirc`.
 
 ## 4. Rehearsing on TestPyPI (optional)

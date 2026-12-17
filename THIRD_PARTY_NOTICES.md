@@ -17,6 +17,13 @@ material from others, each under its own licence, with the licence text next to 
 | nf-core/atacseq 2.1.2 parameter and samplesheet schemas | `everyome/modules/dna/atac/pipeline/` | MIT; `LICENSE-nf-core-atacseq` in the same folder |
 | nf-core/riboseq 2.0.0 parameter and samplesheet schemas | `everyome/modules/rna/riboseq/pipeline/` | MIT; `LICENSE-nf-core-riboseq` in the same folder |
 
+The downloadable apps (Everyome.dmg, Everyome-Setup.exe; `installers/`) include **uv**
+(https://github.com/astral-sh/uv, Copyright Astral Software Inc., MIT License, chosen from its MIT or Apache-2.0
+licence; text in `installers/LICENSE-uv`, which ships beside it), pinned by checksum in `installers/uv.json`. On first
+launch uv downloads a standalone Python build (https://github.com/astral-sh/python-build-standalone, Python Software
+Foundation License and the licences listed there) and Everyome's dependencies from PyPI; none of these are included
+in the downloads.
+
 Everyome's own window (`everyome --window`, the optional `window` extra) uses **pywebview**
 (https://github.com/r0x0r/pywebview, BSD 3-Clause License), installed from PyPI and not included in Everyome.
 

@@ -1,4 +1,5 @@
 """The one-line installer (install.sh): it installs this version of Everyome, and bash can read it."""
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ def test_installs_this_version():
     assert re.search(r'local VERSION="([^"]+)"', SCRIPT.read_text())[1] == everyome.__version__
 
 
+@pytest.mark.skipif(os.name == "nt", reason="install.sh is for macOS and Linux; Windows uses Everyome-Setup.exe")
 def test_bash_can_read_it():
     assert subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True).returncode == 0
 

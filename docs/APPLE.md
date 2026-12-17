@@ -12,7 +12,8 @@ Two apps, published under Helen R Horkan's own Apple Developer account (decided 
 
 | | Everyome Pocket (iPhone, iPad) | Everyome (Mac) |
 |---|---|---|
-| What | The Pocket web app (`static/pocket.js` and friends) inside a native app | A signed Mac app: starts Everyome (Python), shows it in its own window (no browser tab), and relays phone connections |
+| What | The Pocket web app (`static/pocket.js` and friends) inside a native app | A signed Mac app: sets up its own Python and Everyome on first open (`Setup.swift`, with the uv bundled inside), starts Everyome, shows it in its own window (no browser tab), and relays phone connections |
+| Download | App Store (planned) | `Everyome.dmg` from everyome.app, built by `installers/mac/build.sh` (`.github/workflows/installers.yml`; signed and notarized once the Developer ID secrets exist, `docs/RELEASING.md`) |
 | Offline | Everything is bundled in the app: the web files, the catalogue (manuals, picker rules) and the playground scripts | n/a |
 | Lab book | In the app's own storage (IndexedDB in the web view), synced with the Mac | Files in the lab book folder, as now |
 | Pairing | Scan the QR code on the Mac (in the app, or with the Camera, which opens `everyome://pair?...`) | Settings → Phone and iPad → Add a phone or iPad |

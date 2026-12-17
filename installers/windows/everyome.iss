@@ -42,17 +42,18 @@ Source: "{#Build}\everyome.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\version.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "setup.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE-uv"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Everyome"; Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-m everyome --window"; \
+Name: "{userprograms}\Everyome"; Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-X utf8 -m everyome --window"; \
     WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\everyome.ico"; Comment: "Every -ome, for everyone"
 Name: "{userprograms}\Update Everyome"; Filename: "{app}\setup.cmd"; Parameters: "--update"; \
     WorkingDir: "{app}"; IconFilename: "{app}\everyome.ico"; Comment: "Get the newest Everyome (also repairs it)"
-Name: "{userdesktop}\Everyome"; Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-m everyome --window"; \
+Name: "{userdesktop}\Everyome"; Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-X utf8 -m everyome --window"; \
     WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\everyome.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-m everyome --window"; WorkingDir: "{%USERPROFILE}"; \
+Filename: "{app}\env\Scripts\pythonw.exe"; Parameters: "-X utf8 -m everyome --window"; WorkingDir: "{%USERPROFILE}"; \
     Description: "Open Everyome"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
