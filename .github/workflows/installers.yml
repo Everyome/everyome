@@ -6,6 +6,8 @@
 #   Mac:     MAC_CERT_P12 (base64 Developer ID Application .p12), MAC_CERT_PASSWORD,
 #            NOTARY_KEY_P8 (base64 App Store Connect API key), NOTARY_KEY_ID, NOTARY_ISSUER
 #   Windows: WINDOWS_CERT_PFX (base64 code-signing .pfx), WINDOWS_CERT_PASSWORD
+# Off release tags the fresh installs use Everyome built from the commit (EVERYOME_SPEC), so a branch can be tested
+# before its version is on PyPI; from release.yml they install the version just uploaded.
 # Without them the files are unsigned and people see a one-time warning (docs/INSTALL.md says what to click).
 name: Installers
 on:
@@ -27,7 +29,15 @@ jobs:
       NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - run: brew install xcodegen
+      - name: Off release tags, first launch installs Everyome built from this commit, not the one on PyPI
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          python -m pip wheel --no-deps -q -w "$RUNNER_TEMP/wheel" .
+          echo "EVERYOME_SPEC=$(ls "$RUNNER_TEMP"/wheel/everyome-*.whl)[all]" >> "$GITHUB_ENV"
       - name: Developer ID certificate into a temporary keychain (only when the secrets exist)
         if: env.MAC_CERT_P12 != ''
         run: |
@@ -67,6 +77,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pillow
+      - name: Off release tags, setup installs Everyome built from this commit, not the one on PyPI
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          pip wheel --no-deps -q -w "$env:RUNNER_TEMP\wheel" .
+          $whl = (Get-ChildItem "$env:RUNNER_TEMP\wheel\everyome-*.whl").FullName
+          "EVERYOME_SPEC=$whl[all,window]" >> $env:GITHUB_ENV
       - name: Inno Setup (when the machine doesn't have it)
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }

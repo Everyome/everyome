@@ -135,6 +135,41 @@ class LocalBackend(Backend):
     def tunnel(self, node, remote_port):
         return remote_port          # same machine: nothing to forward
 
+    # Intent: files on this computer are read and written directly rather than through bash (faster, and the same on
+    # Windows, where bash sees folders under other names). Same results and errors as the shell versions above.
+    def _path(self, path: str) -> Path:
+        p = Path(path)
+        return p if p.is_absolute() else self.root / p
+
+    def read_bytes(self, path: str) -> bytes:
+        try:
+            return self._path(path).read_bytes()
+        except OSError as e:
+            raise FileNotFoundError(f"{path}: {e.strerror or e}") from None
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        p = self._path(path)
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+        except OSError as e:
+            raise OSError(f"could not write {path}: {e.strerror or e}") from None
+
+    def exists(self, path: str) -> bool:
+        return self._path(path).exists()
+
+    def listdir(self, path: str) -> list[Entry]:
+        p = self._path(path)
+        if not p.is_dir():
+            raise FileNotFoundError(f"{path}: not a folder")
+        out = []
+        for f in p.iterdir():
+            if not f.exists():  # Intent: a broken link, which the shell listing also leaves out
+                continue
+            d = f.is_dir()
+            out.append(Entry(f.name, d, 0 if d else f.stat().st_size))
+        return sorted(out, key=lambda e: (not e.is_dir, e.name.lower()))
+
 
 class SSHBackend(Backend):
     """Real cluster over OpenSSH with connection sharing (one login, many commands)."""

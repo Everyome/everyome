@@ -38,7 +38,7 @@ def test_windows_setup_script_has_windows_line_endings():
 def test_mac_and_windows_install_the_same_everyome():
     swift = (ROOT / "apple" / "Mac" / "Sources" / "Setup.swift").read_text()
     cmd = (INST / "windows" / "setup.cmd").read_text()
-    assert '"everyome[all]>=\\(version)"' in swift and '"everyome[all,window]>=%VERSION%"' in cmd
+    assert '"everyome[all]>=\\(version)"' in swift and '"SPEC=everyome[all,window]>=%VERSION%"' in cmd
     for words in ['"python", "install", "3.12"', '"venv", "--allow-existing", "--python", "3.12"']:
         assert words in swift
     assert "python install 3.12" in cmd and "venv --allow-existing --python 3.12" in cmd

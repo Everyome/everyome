@@ -34,8 +34,11 @@ echo Getting Python...
 "%HERE%uv.exe" python install 3.12 >>"%LOG%" 2>&1 || goto failed
 echo Making Everyome's own environment...
 "%HERE%uv.exe" venv --allow-existing --python 3.12 "%HERE%env" >>"%LOG%" 2>&1 || goto failed
+rem Intent: EVERYOME_SPEC (only for testing an unreleased Everyome, e.g. a wheel built from the branch) replaces it.
+set "SPEC=everyome[all,window]>=%VERSION%"
+if defined EVERYOME_SPEC set "SPEC=%EVERYOME_SPEC%"
 echo Installing Everyome and its analyses (a few minutes)...
-"%HERE%uv.exe" pip install --python "%HERE%env\Scripts\python.exe" "everyome[all,window]>=%VERSION%" >>"%LOG%" 2>&1 || goto failed
+"%HERE%uv.exe" pip install --python "%HERE%env\Scripts\python.exe" "%SPEC%" >>"%LOG%" 2>&1 || goto failed
 exit /b 0
 
 :update

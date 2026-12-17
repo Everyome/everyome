@@ -29,7 +29,9 @@ enum Setup {
 
     /// The uv commands. `upgrade`: newest Everyome on PyPI; otherwise at least this app's version (never a downgrade).
     static func steps(upgrade: Bool) -> [Step] {
-        let want = version.isEmpty ? "everyome[all]" : "everyome[all]>=\(version)"
+        // Intent: EVERYOME_SPEC (only for testing an unreleased Everyome, e.g. a wheel built from the branch) replaces it.
+        let want = ProcessInfo.processInfo.environment["EVERYOME_SPEC"]
+            ?? (version.isEmpty ? "everyome[all]" : "everyome[all]>=\(version)")
         let install = Step(title: upgrade ? "Updating Everyome" : "Installing Everyome and its analyses (a few minutes)",
                            args: ["pip", "install", "--python", python.path] + (upgrade ? ["--upgrade", "everyome[all]"] : [want]))
         if upgrade && isSetUp { return [install] }
