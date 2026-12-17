@@ -167,6 +167,18 @@ def test_certificate_is_limited_to_local_names_and_private_addresses(nb):
     assert prof["PayloadContent"][0]["PayloadType"] == "com.apple.security.root" and prof["PayloadContent"][0]["PayloadContent"] == c["ca_der"]
 
 
+def test_certificates_work_with_a_long_computer_name(nb, monkeypatch):
+    # Intent: a Mac name near macOS's 63-character limit (GitHub's macOS machines have one) must not break
+    # openssl, whose common name can be at most 64 characters; phones check the full name in subjectAltName.
+    long_host = "a" * 60 + ".local"
+    monkeypatch.setattr(pocket, "hostname", lambda: long_host)
+    c = pocket.certs()
+    srv = subprocess.run(["openssl", "x509", "-in", str(c["crt"]), "-noout", "-text"], capture_output=True, text=True).stdout
+    assert f"DNS:{long_host}" in srv
+    v = subprocess.run(["openssl", "verify", "-CAfile", str(c["ca"]), str(c["crt"])], capture_output=True, text=True)
+    assert v.returncode == 0, v.stdout + v.stderr
+
+
 def test_computer_settings_routes(nb, monkeypatch):
     started = []
     monkeypatch.setattr(pocket, "start", lambda state: started.append(1))

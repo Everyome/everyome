@@ -236,6 +236,12 @@ def _openssl(*args: str):
         raise RuntimeError("openssl: " + (r.stderr.strip().splitlines() or ["failed"])[-1])
 
 
+def _cn(text: str) -> str:
+    """A certificate's common name, cut to the 64 characters X.509 allows. Only a label: phones check the name and
+    addresses in subjectAltName, which have no such limit (a long Mac name broke openssl here)."""
+    return text[:64]
+
+
 def certs() -> dict:
     """The CA and this Mac's certificate, made the first time and renewed when the name or address changes."""
     HOME.mkdir(parents=True, exist_ok=True)
@@ -250,7 +256,7 @@ def certs() -> dict:
             f.unlink(missing_ok=True)
     if not (ca_key.exists() and ca.exists()):
         _openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(ca_key),
-                 "-out", str(ca), "-days", "3650", "-subj", f"/CN=Everyome Pocket on {host}/O=Everyome (this Mac only)",
+                 "-out", str(ca), "-days", "3650", "-subj", f"/CN={_cn('Everyome Pocket on ' + host)}/O=Everyome (this Mac only)",
                  "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
                  "-addext", "keyUsage=critical,keyCertSign,cRLSign",
                  # Intent: this CA can only vouch for .local names and private network addresses, never a real website.
@@ -266,7 +272,7 @@ def certs() -> dict:
     if not fresh:
         csr, ext = HOME / "server.csr", HOME / "server.ext"
         _openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
-                 "-out", str(csr), "-subj", f"/CN={host}")
+                 "-out", str(csr), "-subj", f"/CN={_cn(host)}")
         san = ",".join([f"DNS:{host}", *[f"IP:{x}" for x in names["ips"]]])
         ext.write_text(f"subjectAltName={san}\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature\n"
                        "basicConstraints=critical,CA:FALSE\n")
