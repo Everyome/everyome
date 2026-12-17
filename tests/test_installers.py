@@ -5,8 +5,13 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 INST = ROOT / "installers"
+# Intent: these files are in the repository, not the package (the release tests run against the installed package).
+if not (INST / "fetch_uv.py").exists():
+    pytest.skip("installers/ is in the repository, not the package", allow_module_level=True)
 sys.path.insert(0, str(INST))
 import fetch_uv  # noqa: E402
 
@@ -55,7 +60,6 @@ def test_download_buttons_match_the_release_files():
 def test_windows_uses_git_bash_never_wsl(monkeypatch, tmp_path):
     # Intent: on Windows, This computer and the demo cluster use Git for Windows' bash; System32's bash.exe would run
     # commands inside WSL's Linux instead, and no bash at all gets a plain message.
-    import pytest
     from everyome.core import backends
     monkeypatch.setattr(backends.os, "name", "nt")
     monkeypatch.setattr(backends.shutil, "which", lambda _: r"C:\Windows\System32\bash.exe")
