@@ -68,6 +68,31 @@ starts Everyome in the background and opens it in your browser; opening it again
 opens the browser. Stop Everyome with **Quit** at the top right. Its messages go to `~/.everyome/logs/app.log`, which
 is the place to look if the icon seems to do nothing.
 
+### Everyome in its own window
+
+Everyome normally opens as a tab in your browser. If you would rather it had its own window, like any other program,
+add the `window` extra and start it with `--window`:
+
+```bash
+pip install "everyome[window]==0.1.0a8"
+everyome --window
+```
+
+The window shows the same pages as the browser, with the same downloads (you choose where to save), file pickers,
+printing and pop-ups; links to other websites open in your usual browser. Closing the window stops Everyome, as
+**Quit** does, unless phones or iPads sync with this computer (Settings → Phone and iPad): then Everyome keeps running
+so they can still sync, and `everyome --window` opens the window again. If the window can't open, Everyome says why
+and opens in your browser instead.
+
+With the extra installed, `everyome --shortcut` makes the icon open the window too (run it again after installing
+the extra). The window uses [pywebview](https://pywebview.flowrl.com/) and the web engine your system already has:
+
+| System | What else it needs |
+|---|---|
+| **macOS** | Nothing. (On a Mac you can also use the [Everyome Mac app](APPLE.md), which also lets phones sync through a managed firewall.) |
+| **Windows 10 and 11** | Nothing on most computers: it uses Microsoft Edge WebView2, which comes with Windows. If it is missing, install the WebView2 Runtime from Microsoft (https://developer.microsoft.com/microsoft-edge/webview2/). |
+| **Linux** | A web engine for Python. The simplest, with no administrator rights, in the same environment: `pip install "pywebview[qt]"` (Qt WebEngine; a few hundred MB of download). Or use your system's WebKitGTK: on Ubuntu or Debian `sudo apt install gir1.2-webkit2-4.1 libgirepository1.0-dev libcairo2-dev`, then `pip install "pywebview[gtk]"` in the environment. |
+
 ---
 
 ## Step by step, for people new to the command line
@@ -228,6 +253,11 @@ Everyome has not been tested on Windows yet. The likely route is **WSL** (Window
 Linux inside Windows: open **PowerShell** as administrator, run `wsl --install`, restart, open the **Ubuntu** app it
 adds, and follow the Linux steps above in that window. Then open http://127.0.0.1:8777 in your Windows browser. If you
 try this, please tell us how it went (issues link above).
+
+Everyome may also run in Windows itself, in a Python from python.org or Miniforge, using the analyses that run on the
+cluster or this computer's own tools (primer design, qPCR, the genome viewer). With `pip install "everyome[window]"`,
+`everyome --window` opens it in its own window using WebView2 (see [Everyome in its own window](#everyome-in-its-own-window)).
+This is untested too; the Windows icon (`everyome --shortcut`) isn't available yet.
 
 ## On your cluster
 

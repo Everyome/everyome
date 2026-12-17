@@ -54,6 +54,10 @@ all = ["everyome[singlecell,atac,hic,rna,molbio,genome,pipelines]"]
 # Intent: everything for developing and testing from a checkout. It leaves out the pipelines package, which the
 # tests don't need and which can't be installed before its version is on PyPI.
 dev = ["everyome[test,singlecell,atac,hic,rna,molbio,genome]"]
+# Intent: `everyome --window`: Everyome in its own window instead of a browser tab (everyome/window.py). pywebview (BSD)
+# uses the system's web engine: WebKit on macOS, WebView2 on Windows, WebKitGTK or Qt WebEngine on Linux (installed
+# separately; docs/INSTALL.md). Optional, and not in 'all', so a missing engine never stops Everyome installing.
+window = ["pywebview>=5.0"]
 # Intent: dev plus a real browser for tests/test_browser.py (then: python -m playwright install chromium).
 browser = ["everyome[dev]", "playwright"]
 
