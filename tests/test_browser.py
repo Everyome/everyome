@@ -85,8 +85,17 @@ def title(pg):
     return pg.locator("#page h1").inner_text()
 
 
+def area(pg, label):
+    """Switch area with the top bar (Home, Lab book, Analysis, Settings) and wait for its page."""
+    pg.locator("#areas button").filter(has_text=label).click()
+    pg.locator("#areas button[aria-current=page]").filter(has_text=label).wait_for()
+    pg.wait_for_selector("#page h1")
+
+
 def side(pg, label):
     """Click a step in the left-hand list, as a person would, and wait for its page to be drawn."""
+    if pg.locator("body[data-area=analysis]").count() == 0:
+        area(pg, "Analysis")  # Intent: analysis steps live in the Analysis area's sidebar.
     pg.locator("#side button").filter(has_text=label).first.click()
     pg.locator("#side button[aria-current=page]").filter(has_text=label).wait_for()
     pg.wait_for_selector("#page h1")
@@ -115,8 +124,10 @@ def test_every_module_page_opens_without_errors(page):
             page.locator(f"[data-go='playground:{m['id']}']").click()
             page.wait_for_selector("#page h1")
             page.wait_for_timeout(300)  # Intent: let the playground's first toy analysis run.
-    for label in ("Home", "Connect", "Project", SETTINGS):
+    for label in ("Overview", "Connect", "Project", SETTINGS):
         side(page, label)
+    for label in ("Home", "Lab book", "Settings", "Analysis"):
+        area(page, label)
     page.wait_for_timeout(300)
     assert page.errors == []
 
@@ -194,3 +205,174 @@ def test_quit_stops_the_app(browser, tmp_path):
     finally:
         if p.poll() is None:
             _stop_app(p)
+
+
+def test_lab_book_project_entry_and_history(page):
+    """Make a project, write an entry in the word-processor editor (bold, checklist, table, plate map), edit it, open
+    its earlier versions, add to the daily log, and use a protocol in an entry, with no page errors."""
+    area(page, "Lab book")
+    page.locator("#nbproj, #nbnewproj").first.click()
+    page.locator("#nbfname").fill(f"Browser test {uuid.uuid4().hex[:6]}")
+    page.locator(".modal [data-v='1']").click()
+    page.locator("[data-new='entry']").click()
+    page.locator("#nbtitle").fill("First entry")
+    ed = page.locator("#nbpage")
+    ed.click()
+    page.keyboard.type("Plan ")
+    page.locator("[data-cmd='bold']").click()
+    page.keyboard.type("bold words")
+    page.locator("[data-cmd='bold']").click()
+    page.keyboard.press("Enter")
+    page.locator("[data-cmd='checklist']").click()
+    page.keyboard.type("run founders")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.locator("[data-cmd='table']").click()
+    page.locator(".modal [data-v='1']").click()
+    assert ed.locator("table").count() == 1
+    ed.locator("table td").first.click()
+    page.wait_for_selector("#nbtablebar:not([hidden])")
+    page.locator("[data-tb='colRight']").click()
+    assert ed.locator("table tr").first.locator("th,td").count() == 4
+    page.locator("[data-cmd='plate']").click()
+    page.locator("#pltitle").fill("PCR plate")
+    page.locator("#pllabel").fill("Male")
+    page.locator(".nbplate [data-well='A1']").click()
+    page.locator(".nbplate [data-well='A2']").click()
+    page.locator(".modal button", has_text="Add plate").click()
+    assert ed.locator("figure.nb-plate td", has_text="Male 2").count() == 1
+    page.locator("#nbsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'First entry'")
+    doc = page.locator("#nbsheet .nbdoc")
+    assert doc.locator("b", has_text="bold words").count() == 1 and doc.locator("ul.nb-check li").count() >= 1
+    assert doc.locator("figure.nb-plate").count() == 1 and doc.locator("table").count() == 2
+    page.locator("#nbedit").click()
+    ed.locator("p").first.click()  # Intent: not the middle of the page, where the plate map (its own dialog) is.
+    page.keyboard.press("End")
+    page.keyboard.type(" more")
+    # Quit with unsaved changes warns and offers to save first (Cancel here keeps the app running for the test).
+    page.locator("#quit").click()
+    page.wait_for_selector(".modal button:has-text('Save and quit')")
+    assert "changes that aren't saved" in page.locator(".modal").inner_text()
+    page.locator(".modal button", has_text="Cancel").click()
+    assert page.evaluate("async () => { await window.Everyome.unsaved().save(); return window.Everyome.unsaved(); }") is None
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbhist")
+    page.locator("#nbhist").click()
+    page.wait_for_selector(".modal details")
+    assert page.locator(".modal details").count() == 2  # the save offered by Quit, then Save
+    page.locator(".modal [data-v]").first.click()
+    # Printing shows just the document: no top bar, sidebar or buttons, and a printed-from line.
+    assert page.locator("#nbprint").is_visible()
+    page.emulate_media(media="print")
+    assert not page.locator(".topbar").is_visible() and not page.locator("#nbedit").is_visible()
+    assert page.locator(".nbprintonly").is_visible() and page.locator("#nbsheet figure.nb-plate").is_visible()
+    page.emulate_media(media="screen")
+    # The project's daily log: one section for today.
+    page.locator("#nbback").click()
+    page.locator("#nblogadd").click()
+    page.locator("#nbpage").click()
+    page.keyboard.type("Ran the founders PCR.")
+    page.locator("#nbsave").click()  # opens the log
+    page.wait_for_selector("#nbsheet section.nb-day")
+    assert "Ran the founders PCR." in page.locator("#nbsheet").inner_text()
+    # A protocol, then an entry that uses it (link + copy).
+    page.locator("#nbback").click()
+    page.locator("[data-new='protocol']").click()
+    page.locator("#nbtitle").fill("PCR protocol")
+    page.locator("#nbpage").click()
+    page.keyboard.type("Mix and cycle.")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbuse")
+    page.locator("#nbuse").click()
+    page.locator("#nbtitle").fill("Used the protocol")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbsheet details.nb-protocol")
+    page.locator("button.tag", has_text="Protocol: PCR protocol").click()
+    page.wait_for_selector("text=used version 1")
+    assert dialogs(page) == 0
+    area(page, "Home")
+    page.locator("[data-nbopen]").first.click()
+    page.wait_for_selector("#nbedit")
+    assert page.errors == []
+
+
+def test_pocket_on_a_phone(app, browser, tmp_path):
+    """Everyome Pocket at phone size: the lab book kept in the browser (project, entry with a photo, daily log), the
+    analysis picker and a manual, no way to start a run, and the Sync page, with no page errors."""
+    ctx = browser.new_context(base_url=app, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(f"page error: {e}"))
+    page.on("console", lambda m: page.errors.append(f"console: {m.text}") if m.type == "error" else None)
+    page.goto("/pocket")
+    page.wait_for_selector("#page h1")
+    assert page.locator("#quit").is_hidden() and page.locator("#pill-conn").is_hidden()
+    area(page, "Lab book")
+    page.locator("#page #nbproj").click()  # Intent: on a phone the sidebar's button is in the closed drawer.
+    page.locator("#nbfname").fill("Pocket project")
+    page.locator(".modal [data-v='1']").click()
+    page.locator("[data-new='entry']").click()
+    page.locator("#nbtitle").fill("On the bench")
+    page.locator("#nbpage").click()
+    page.keyboard.type("Gel photo below.")
+    photo = tmp_path / "image.png"
+    photo.write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                    "1f15c4890000000d49444154789c6360000002000005000154a24f5d0000000049454e44ae426082"))
+    page.locator("#nbfile").set_input_files(str(photo))
+    page.wait_for_selector("#nbpage img")
+    page.locator("#nbsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'On the bench'")
+    # Intent: the photo is shown from the phone's own storage (a blob), and the file keeps its relative link.
+    page.wait_for_function("() => document.querySelector('#nbsheet img')?.src.startsWith('blob:')")
+    assert page.locator("#nbsheet img").get_attribute("data-src").startswith("2")
+    page.locator("#nbback").click()
+    page.locator("#nblogadd").click()
+    page.locator("#nbpage").click()
+    page.keyboard.type("Started on the phone.")
+    page.locator("#nbsave").click()
+    page.wait_for_selector("#nbsheet section.nb-day")
+    # Kept after a reload: it's in the browser's storage, not the computer's lab book.
+    page.reload()
+    page.wait_for_selector("#page h1")
+    titles = page.evaluate("async () => (await EveryomePocket.api('/api/notebook/entries')).entries.map(e => e.title)")
+    assert "On the bench" in titles and "Pocket project: daily log" in titles
+    # Analysis: the picker and manuals, no runs.
+    area(page, "Analysis")
+    page.locator("#page .chip").first.click()
+    page.locator("#suggest").click()
+    page.wait_for_selector("#sugg li, #sugg p")
+    page.locator("#page [data-suite]").first.click()
+    page.wait_for_selector("#page h1")
+    assert page.locator("[data-pick]").count() == 0
+    if page.locator("[data-man]").count():
+        page.locator("[data-man]").first.click()
+        page.wait_for_selector(".card.manual h1, .card.manual h2")
+    area(page, "Settings")
+    page.wait_for_selector("#pkcode")
+    page.locator("#pkcode").fill("000000")
+    page.locator("#pkpair").click()
+    page.wait_for_selector("#toast:has-text('computer itself')")
+    page.errors = [e for e in page.errors if "405" not in e and "404" not in e]  # Intent: the refused pairing above is expected.
+    assert page.errors == []
+    ctx.close()
+
+
+def test_pocket_pairing_link_on_an_iphone(app, browser):
+    """Opened from the QR code's link in Safari on an iPhone, Pocket asks to be added to the Home Screen first (that app
+    keeps its own storage), and its manifest carries the code so the Home Screen app pairs itself."""
+    ctx = browser.new_context(base_url=app, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                              user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+                                         "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto("/pocket?pair=123456")
+    page.wait_for_selector("#pkhome")
+    assert "add everyome to your home screen" in page.locator("#pkhome").inner_text().lower()
+    assert page.locator('link[rel="manifest"]').get_attribute("href") == "/pocket.webmanifest?pair=123456"
+    # On the computer's own copy there is nothing to pair with, so choosing Safari explains that and clears the code.
+    page.locator("#pksafari").click()
+    page.wait_for_selector("#toast:has-text('computer itself')")
+    assert "pair=" not in page.url and errors == []
+    ctx.close()

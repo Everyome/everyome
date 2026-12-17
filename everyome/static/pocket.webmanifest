@@ -1,0 +1,15 @@
+{
+  "name": "Everyome Pocket",
+  "short_name": "Everyome",
+  "description": "Your Everyome lab book, manuals and analysis picker, kept in step with Everyome on your computer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FBF7EF",
+  "theme_color": "#0B090E",
+  "icons": [
+    { "src": "/pocket-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pocket-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/pocket-icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

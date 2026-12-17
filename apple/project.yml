@@ -1,0 +1,69 @@
+# Everyome's Apple apps, as an XcodeGen spec (https://github.com/yonaskolb/XcodeGen).
+#   brew install xcodegen     (or download it from the link above)
+#   cd apple && xcodegen       -> Everyome.xcodeproj (not committed; regenerate after editing this file)
+# Info.plists and entitlements are ours (INFOPLIST_FILE, CODE_SIGN_ENTITLEMENTS); xcodegen doesn't write them.
+# Signing: set DEVELOPMENT_TEAM below (or in Xcode, Signing & Capabilities) to your Apple Developer team ID.
+name: Everyome
+options:
+  bundleIdPrefix: app.everyome
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""            # your 10-character team ID
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO   # the pre-build step reads everyome/ to gather the web app
+
+targets:
+  # iPhone and iPad: lab book, manuals and analysis picker, synced with the user's Mac. No analyses.
+  Pocket:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pocket/Sources
+      - path: Shared
+      - path: Pocket/Assets.xcassets
+      - path: Pocket/Web            # made by build_web.py before each build
+        type: folder
+        buildPhase: resources
+        optional: true
+    settings:
+      base:
+        PRODUCT_NAME: Everyome
+        PRODUCT_BUNDLE_IDENTIFIER: app.everyome.pocket
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Pocket/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    preBuildScripts:
+      - name: Gather the web app
+        script: |
+          # Intent: the app bundles the current Pocket web app, catalogue, manuals and playground scripts.
+          PY="${EVERYOME_PYTHON:-$SRCROOT/../.venv/bin/python}"
+          [ -x "$PY" ] || PY=python3
+          "$PY" "$SRCROOT/build_web.py" "$SRCROOT/Pocket/Web"
+        outputFiles:
+          - $(SRCROOT)/Pocket/Web/pocket.html
+        basedOnDependencyAnalysis: false
+
+  # Mac: menu-bar app that starts Everyome and lets paired phones sync through the managed firewall.
+  EveryomeMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Mac/Sources
+      - path: Mac/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_NAME: Everyome
+        PRODUCT_BUNDLE_IDENTIFIER: app.everyome.mac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Mac/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Mac/Everyome.entitlements
+        ENABLE_HARDENED_RUNTIME: YES   # needed for notarization

@@ -1,0 +1,650 @@
+"""The Everyome lab notebook: entries, protocols and a daily log in projects and folders, kept as plain HTML files.
+
+Files first, so the notebook stays readable (and backed up) without Everyome; each file opens in any browser:
+
+<root>/                                    chosen by the user (default ~/Everyome/notebook); can be a synced or lab share
+  <project>/                               the first level are the notebook's projects
+    daily-log.html                         the project's running log: one dated section per day, newest at the top
+    <folder>/.../                          any depth
+      2026-12-15_sex-candidate-pcr.html    an entry or a protocol (details in a JSON block in the file's head)
+      2026-12-15_sex-candidate-pcr_files/  its attachments (gel images, PDFs)
+  .history/<id>/<time>.html                every earlier version of every file (nothing is lost)
+
+Details: id, type (entry, protocol, log), title, created, modified, author, tags, links (Everyome runs), source
+(everyome, a module, ai:claude-code, ...), version (counts saves; protocols show it), protocols (the protocols an
+entry used: id, path, version; the entry also keeps a copy of each as it was). Files are addressed by their path
+relative to the root; the id keeps the history together if a file is moved. Entries written before the rich editor
+are Markdown (.md, YAML front matter); they are read as they are and become .html the first time they are saved.
+
+Used by the app (server.py routes) and by the notebook MCP server (everyome.notebook_mcp), so AI assistants such as
+Claude can read the notebook and add entries the same way the app does.
+"""
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import re
+import secrets
+import shutil
+import time
+from html import escape as html_escape, unescape as html_unescape
+from pathlib import Path
+
+import yaml
+
+from . import richtext
+
+SETTINGS = Path.home() / ".everyome" / "notebook.json"
+DEFAULT_ROOT = Path(os.environ.get("EVERYOME_LOCAL_ROOT") or Path.home() / "Everyome") / "notebook"
+HISTORY = ".history"
+ENTRY_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}_[A-Za-z0-9._-]+|daily-log)\.(?:md|html)$")
+KINDS = ("entry", "protocol", "log")
+LOG_NAME = "daily-log.html"
+MAX_ATTACHMENT = 50 * 1024 * 1024
+
+
+class NotebookError(ValueError):
+    """A problem to show the user as it is."""
+
+
+# ------------------------------------------------------------------ where the notebook lives
+def root() -> Path:
+    """The notebook folder: EVERYOME_NOTEBOOK (tests, scripts), the saved choice, or the default."""
+    if os.environ.get("EVERYOME_NOTEBOOK"):
+        r = Path(os.environ["EVERYOME_NOTEBOOK"])
+    else:
+        try:
+            r = Path(json.loads(SETTINGS.read_text())["root"])
+        except (FileNotFoundError, KeyError, json.JSONDecodeError):
+            r = DEFAULT_ROOT
+    r = r.expanduser()
+    r.mkdir(parents=True, exist_ok=True)
+    return r
+
+
+def set_root(path: str) -> Path:
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        raise NotebookError("Give the full path of the notebook folder.")
+    p.mkdir(parents=True, exist_ok=True)
+    if not os.access(p, os.W_OK):
+        raise NotebookError(f"Everyome can't write to {p}.")
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps({"root": str(p)}, indent=2))
+    return p
+
+
+# ------------------------------------------------------------------ paths (never outside the notebook)
+def clean_part(name: str) -> str:
+    """A folder or project name that is safe on every system: letters, numbers, spaces, and - _ . ( )."""
+    n = re.sub(r"[^A-Za-z0-9 _.()-]+", "-", (name or "").strip()).strip(" .-")
+    if not n or n.startswith("."):
+        raise NotebookError("Give a name with letters or numbers.")
+    return n[:80]
+
+
+def _inside(rel: str) -> Path:
+    """Resolve a notebook-relative path, refusing anything that would leave the notebook or touch its history."""
+    rel = (rel or "").strip().strip("/")
+    parts = [p for p in rel.split("/") if p]
+    if any(p in (".", "..") or p.startswith(".") for p in parts):
+        raise NotebookError("That path isn't in the notebook.")
+    r = root()
+    p = (r / Path(*parts)) if parts else r
+    if r.resolve() not in (p.resolve(), *p.resolve().parents):
+        raise NotebookError("That path isn't in the notebook.")
+    return p
+
+
+def _rel(p: Path) -> str:
+    return p.relative_to(root()).as_posix()
+
+
+def _slug(title: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "-", title.lower()).strip("-")
+    return (s or "entry")[:60]
+
+
+
+
+# ------------------------------------------------------------------ the files
+# Intent: enough style that a file opened outside Everyome (any browser) still reads like the entry.
+FILE_CSS = ("body{font:16px/1.5 Georgia,serif;max-width:860px;margin:2em auto;padding:0 1em;color:#222}"
+            "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 8px;vertical-align:top}"
+            "ul.nb-check{list-style:none}ul.nb-check li::before{content:'\\2610  '}"
+            "ul.nb-check li[data-checked=true]::before{content:'\\2611  '}"
+            ".nb-plate-grid td,.nb-plate-grid th{width:2.4em;height:2.4em;text-align:center;font-size:11px;padding:1px}"
+            "details.nb-protocol{border:1px solid #bbb;padding:6px 10px;margin:10px 0}")
+_META_RE = re.compile(r'<script type="application/json" id="everyome-meta">(.*?)</script>', re.S)
+_BODY_RE = re.compile(r"<!-- everyome:body -->(.*)<!-- /everyome:body -->", re.S)
+
+
+def _split(text: str) -> tuple[dict, str]:
+    """Front matter and Markdown of an entry written before the rich editor."""
+    if text.startswith("---\n"):
+        end = text.find("\n---", 4)
+        if end != -1:
+            try:
+                meta = yaml.safe_load(text[4:end]) or {}
+            except yaml.YAMLError:
+                meta = {}
+            return (meta if isinstance(meta, dict) else {}), text[end + 4:].lstrip("\n")
+    return {}, text
+
+
+def _load(p: Path) -> tuple[dict, str]:
+    """(details, body HTML) of a file, whichever format it is in. The body is always cleaned, even if the file was
+    changed outside Everyome."""
+    text = p.read_text(encoding="utf-8", errors="replace")
+    if p.suffix == ".md":
+        meta, md = _split(text)
+        return meta, richtext.md_to_html(md)
+    m = _META_RE.search(text)
+    try:
+        meta = json.loads(m[1]) if m else {}
+    except json.JSONDecodeError:
+        meta = {}
+    b = _BODY_RE.search(text) or re.search(r"<body[^>]*>(.*)</body>", text, re.S | re.I)
+    return (meta if isinstance(meta, dict) else {}), richtext.sanitize(b[1] if b else text)
+
+
+def _render(meta: dict, body: str) -> str:
+    # Intent: "<" written as \\u003c so no text in the details can close the script block.
+    js = json.dumps(meta, ensure_ascii=False, indent=1).replace("<", "\\u003c")
+    title = html_escape(str(meta.get("title") or ""))
+    return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n'
+            f'<script type="application/json" id="everyome-meta">\n{js}\n</script>\n<style>{FILE_CSS}</style>\n</head>\n'
+            f"<body>\n<h1>{title}</h1>\n<!-- everyome:body -->\n{body}\n<!-- /everyome:body -->\n</body>\n</html>\n")
+
+
+def _write(p: Path, meta: dict, body: str):
+    tmp = p.with_name(f".{p.name}.saving")
+    tmp.write_text(_render(meta, body), encoding="utf-8")
+    tmp.replace(p)  # Intent: a crash mid-save never leaves half a file.
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M")
+
+
+def _user() -> str:
+    # Intent: the account's own name; environment variables such as LOGNAME can be wrong when launched by another app.
+    try:
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_name
+    except (ImportError, KeyError, AttributeError):
+        try:
+            return getpass.getuser()
+        except Exception:
+            return "unknown"
+
+
+def _entry_file(rel: str) -> Path:
+    p = _inside(rel)
+    if not ENTRY_RE.match(p.name) or not p.is_file():
+        raise NotebookError(f"No entry at {rel}.")
+    return p
+
+
+def _kind(meta: dict, p: Path) -> str:
+    k = str(meta.get("type") or "")
+    return k if k in KINDS else ("log" if p.stem == "daily-log" else "entry")
+
+
+def _summary(p: Path, meta: dict, body: str) -> dict:
+    kind = _kind(meta, p)
+    date = p.name[:10] if kind != "log" else str(meta.get("modified") or meta.get("created") or "")[:10]
+    return {"path": _rel(p), "type": kind, "title": str(meta.get("title") or p.stem[11:]), "date": date,
+            "modified": str(meta.get("modified") or ""), "author": str(meta.get("author") or ""),
+            "tags": [str(t) for t in meta.get("tags") or []], "source": str(meta.get("source") or ""),
+            "version": int(meta.get("version") or 1),
+            "preview": re.sub(r"\s+", " ", richtext.to_text(body))[:160].strip()}
+
+
+def _docs(d: Path, recursive: bool):
+    files = d.rglob("*") if recursive else d.glob("*")
+    for f in files:
+        rel = f.relative_to(d).parts
+        if ENTRY_RE.match(f.name) and f.is_file() and not any(x.startswith(".") or x.endswith("_files") for x in rel[:-1]):
+            yield f
+
+
+def tree() -> list[dict]:
+    """Every project and folder, nested, with how many entries each holds directly."""
+    def walk(d: Path) -> list[dict]:
+        out = []
+        for c in sorted(d.iterdir(), key=lambda x: x.name.lower()):
+            if c.is_dir() and not c.name.startswith(".") and not c.name.endswith("_files"):
+                out.append({"name": c.name, "path": _rel(c), "entries": sum(1 for _ in _docs(c, False)), "children": walk(c)})
+        return out
+    return walk(root())
+
+
+def make_folder(parent: str, name: str) -> str:
+    d = _inside(parent) / clean_part(name)
+    if d.exists():
+        raise NotebookError(f"{_rel(d)} already exists.")
+    d.mkdir(parents=True)
+    return _rel(d)
+
+
+def list_entries(folder: str = "", recursive: bool = False, kind: str = "") -> list[dict]:
+    d = _inside(folder)
+    if not d.is_dir():
+        raise NotebookError(f"No folder at {folder}.")
+    out = [_summary(f, *_load(f)) for f in _docs(d, recursive)]
+    if kind:
+        out = [e for e in out if e["type"] == kind]
+    return sorted(out, key=lambda e: (e["date"], e["modified"], e["path"]), reverse=True)
+
+
+def read(rel: str) -> dict:
+    p = _entry_file(rel)
+    meta, body = _load(p)
+    att = p.with_name(p.stem + "_files")
+    e = {**_summary(p, meta, body), "meta": meta, "html": body, "markdown": richtext.to_md(body), "id": meta.get("id"),
+         "created": str(meta.get("created") or ""), "links": meta.get("links") or [], "protocols": meta.get("protocols") or [],
+         "attachments": sorted(f.name for f in att.iterdir() if f.is_file()) if att.is_dir() else []}
+    if e["type"] == "protocol":
+        e["used_in"] = used_in(str(meta.get("id") or ""))
+    return e
+
+
+def _folder_ok(folder: str) -> Path:
+    d = _inside(folder)
+    if d == root():
+        raise NotebookError("Put entries in a project or folder, not at the top of the notebook.")
+    for part in d.relative_to(root()).parts:
+        if clean_part(part) != part:  # Intent: refuse odd folder names an AI or script might send.
+            raise NotebookError(f"Folder names can use letters, numbers, spaces and - _ . ( ); not '{part}'.")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# Intent: an entry records which protocols it used from the copies inside it, so deleting the copy removes the link.
+_PROTO_RE = re.compile(r"<details\b[^>]*\bclass=\"[^\"]*\bnb-protocol\b[^>]*>", re.S)
+
+
+def _protocol_refs(body: str) -> list[dict]:
+    refs = []
+    for tag in _PROTO_RE.findall(body):
+        a = dict(re.findall(r'(data-[a-z-]+)="([^"]*)"', tag))
+        if a.get("data-protocol-id") and a["data-protocol-id"] not in {r["id"] for r in refs}:
+            refs.append({"id": a["data-protocol-id"], "path": html_unescape(a.get("data-protocol", "")),
+                         "version": int(a.get("data-version") or 0) if (a.get("data-version") or "").isdigit() else 0,
+                         "title": html_unescape(a.get("data-title", ""))})
+    return refs
+
+
+def create(folder: str, title: str, body: str = "", *, html: str | None = None, kind: str = "entry", tags=None,
+           links=None, source: str = "", author: str = "", day: str | None = None) -> dict:
+    """A new entry or protocol dated today (or `day`) in `folder` (made if missing). `body` is Markdown (AI assistants,
+    analysis records); `html` is what the editor sends."""
+    title = (title or "").strip()
+    if not title:
+        raise NotebookError("Give the entry a title.")
+    if kind not in ("entry", "protocol"):
+        raise NotebookError("New files are entries or protocols; each project has one daily log.")
+    d = _folder_ok(folder)
+    day = day or time.strftime("%Y-%m-%d")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise NotebookError("The date should look like 2026-12-15.")
+    stem, n = f"{day}_{_slug(title)}", 1
+    p = d / f"{stem}.html"
+    while p.exists() or p.with_suffix(".md").exists():
+        n += 1
+        p = d / f"{stem}-{n}.html"
+    content = richtext.sanitize(html) if html is not None else richtext.md_to_html(body or "")
+    meta = {"id": secrets.token_hex(6), "type": kind, "title": title, "created": _now(), "modified": _now(),
+            "author": author or _user(), "tags": [str(t) for t in (tags or [])], "links": list(links or []),
+            "source": source or "everyome", "version": 1, "protocols": _protocol_refs(content)}
+    _write(p, meta, content)
+    return read(_rel(p))
+
+
+def _keep_version(p: Path, meta: dict):
+    h = root() / HISTORY / str(meta.get("id") or p.stem)
+    h.mkdir(parents=True, exist_ok=True)
+    # Intent: names sort in save order, even for several saves in one second.
+    shutil.copy2(p, h / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9:09d}{p.suffix}")
+
+
+def update(rel: str, *, html: str | None = None, body: str | None = None, title: str | None = None, tags=None,
+           author: str = "") -> dict:
+    """Change an entry (HTML from the editor, or Markdown); the previous version goes to the history first. An older
+    Markdown entry becomes an .html file with the same name; its attachments stay where they are."""
+    p = _entry_file(rel)
+    meta, old = _load(p)
+    _keep_version(p, meta)
+    meta.setdefault("id", secrets.token_hex(6))
+    meta["type"] = _kind(meta, p)
+    if title is not None and title.strip():
+        meta["title"] = title.strip()
+    if tags is not None:
+        meta["tags"] = [str(t) for t in tags]
+    new = richtext.sanitize(html) if html is not None else richtext.md_to_html(body) if body is not None else old
+    meta.update(modified=_now(), modified_by=author or _user(), version=int(meta.get("version") or 1) + 1,
+                protocols=_protocol_refs(new))
+    q = p.with_suffix(".html")
+    _write(q, meta, new)
+    if q != p:
+        p.unlink()
+    return read(_rel(q))
+
+
+def append(rel: str, text: str, *, heading: str = "", author: str = "") -> dict:
+    """Add Markdown to the end of an entry (for example a later note on the same day); keeps the earlier version."""
+    e = read(rel)
+    add = (f"<h2>{html_escape(heading.strip())}</h2>\n" if heading.strip() else "") + richtext.md_to_html(text)
+    return update(rel, html=e["html"] + "\n" + add, author=author)
+
+
+def add_link(rel: str, link: dict) -> dict:
+    p = _entry_file(rel)
+    meta, body = _load(p)
+    links = meta.get("links") or []
+    if link not in links:
+        _keep_version(p, meta)
+        meta["links"] = links + [link]
+        meta["modified"] = _now()
+        q = p.with_suffix(".html")
+        _write(q, meta, body)
+        if q != p:
+            p.unlink()
+        rel = _rel(q)
+    return read(rel)
+
+
+def history(rel: str) -> list[dict]:
+    e = read(rel)
+    h = root() / HISTORY / str(e["id"] or Path(rel).stem)
+    if not h.is_dir():
+        return []
+    out = []
+    for f in sorted((x for x in h.iterdir() if x.suffix in (".md", ".html")), key=lambda x: x.stem, reverse=True):
+        meta, body = _load(f)
+        out.append({"version": f.name, "modified": str(meta.get("modified") or ""), "title": str(meta.get("title") or ""),
+                    "number": int(meta.get("version") or 1), "html": body})
+    return out
+
+
+def move(rel: str, folder: str) -> dict:
+    """Move an entry (and its attachments) to another folder; its id, and so its history, go with it."""
+    p = _entry_file(rel)
+    if p.stem == "daily-log":
+        raise NotebookError("A daily log belongs to its project and can't be moved.")
+    d = _inside(folder)
+    if d == root() or not d.is_dir():
+        raise NotebookError("Choose a project or folder to move it to.")
+    q = d / p.name
+    if q.exists():
+        raise NotebookError(f"{_rel(q)} already exists.")
+    att = p.with_name(p.stem + "_files")
+    p.rename(q)
+    if att.is_dir():
+        att.rename(q.with_name(q.stem + "_files"))
+    return read(_rel(q))
+
+
+def search(query: str, folder: str = "", limit: int = 50) -> list[dict]:
+    """Entries whose title, tags or text contain every word of the query (case-insensitive)."""
+    words = [w.lower() for w in query.split() if w.strip()]
+    if not words:
+        return []
+    hits = []
+    for f in _docs(_inside(folder), True):
+        meta, body = _load(f)
+        text = " ".join([str(meta.get("title") or ""), " ".join(map(str, meta.get("tags") or [])), richtext.to_text(body)]).lower()
+        if all(w in text for w in words):
+            hits.append(_summary(f, meta, body))
+    hits.sort(key=lambda e: (e["date"], e["modified"], e["path"]), reverse=True)
+    return hits[:limit]
+
+
+def attach(rel: str, name: str, data: bytes) -> dict:
+    """Save a file (gel image, PDF) next to an entry; returns its name and the HTML that shows or links it."""
+    p = _entry_file(rel)
+    if len(data) > MAX_ATTACHMENT:
+        raise NotebookError("Attachments can be up to 50 MB.")
+    clean = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(name or "file").name).strip("._") or "file"
+    d = p.with_name(p.stem + "_files")
+    d.mkdir(exist_ok=True)
+    f = d / clean
+    stem, n = f.stem, 1
+    while f.exists():
+        n += 1
+        f = d / f"{stem}-{n}{f.suffix}"
+    f.write_bytes(data)
+    link = html_escape(f"{d.name}/{f.name}")
+    is_image = f.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
+    return {"name": f.name, "src": f"{d.name}/{f.name}",
+            "html": f'<img src="{link}" alt="{html_escape(f.name)}">' if is_image else f'<a href="{link}">{html_escape(f.name)}</a>'}
+
+
+def attachment_file(rel: str, name: str) -> Path:
+    p = _entry_file(rel)
+    f = p.with_name(p.stem + "_files") / Path(name).name
+    if not f.is_file():
+        raise NotebookError("No such attachment.")
+    return f
+
+
+# ------------------------------------------------------------------ protocols: link + the copy that was used
+def protocols() -> list[dict]:
+    return list_entries("", recursive=True, kind="protocol")
+
+
+def used_in(protocol_id: str) -> list[dict]:
+    """Entries that used a protocol (newest first), with the version each used."""
+    if not protocol_id:
+        return []
+    out = []
+    for f in _docs(root(), True):
+        meta, body = _load(f)
+        for r in meta.get("protocols") or []:
+            if isinstance(r, dict) and r.get("id") == protocol_id:
+                out.append({**_summary(f, meta, body), "protocol_version": r.get("version")})
+    return sorted(out, key=lambda e: (e["date"], e["modified"]), reverse=True)
+
+
+def protocol_block(rel: str) -> dict:
+    """The protocol as it is now, wrapped to go into an entry: a link (id, path, version) and a copy of the text."""
+    e = read(rel)
+    if e["type"] != "protocol":
+        raise NotebookError("That file isn't a protocol.")
+    # Intent: a protocol's own copies of other protocols aren't copied again.
+    inner = re.sub(r"<details\b[^>]*\bnb-protocol\b.*?</details>", "", e["html"], flags=re.S)
+    a = lambda s: html_escape(str(s), quote=True)  # noqa: E731
+    block = (f'<details class="nb-protocol" data-protocol-id="{a(e["id"])}" data-protocol="{a(e["path"])}" '
+             f'data-version="{e["version"]}" data-title="{a(e["title"])}">'
+             f'<summary>Protocol: {html_escape(e["title"])} · version {e["version"]} ({html_escape(e["modified"][:10] or e["date"])})</summary>'
+             f'<div class="nb-snap">{inner}</div></details><p></p>')
+    return {"id": e["id"], "path": e["path"], "title": e["title"], "version": e["version"], "html": richtext.sanitize(block)}
+
+
+# ------------------------------------------------------------------ the daily log: one per project
+def log_path(project: str) -> str:
+    proj = clean_part((project or "").strip().strip("/").split("/")[0])
+    return f"{proj}/{LOG_NAME}"
+
+
+def log_add(project: str, text: str = "", *, html: str | None = None, author: str = "", source: str = "",
+            when: time.struct_time | None = None) -> dict:
+    """Add a note to today's section of the project's daily log (made if missing); today's section goes at the top."""
+    rel = log_path(project)
+    proj = rel.split("/")[0]
+    if (_inside(proj) == root()) or proj != (project or "").strip().strip("/").split("/")[0]:
+        raise NotebookError(f"Project names can use letters, numbers, spaces and - _ . ( ); not '{project}'.")
+    d = _folder_ok(proj)
+    when = when or time.localtime()
+    day, clock = time.strftime("%Y-%m-%d", when), time.strftime("%H:%M", when)
+    note_html = richtext.sanitize(html) if html is not None else richtext.md_to_html(text)
+    if not richtext.to_text(note_html).strip() and "<img" not in note_html:
+        raise NotebookError("Write something to add to the log.")
+    who = source if source and source != "everyome" else (author or _user())
+    note = (f'<div class="nb-note" data-time="{clock}" data-source="{html_escape(who, quote=True)}">'
+            f'<p class="nb-by"><small>{clock} · {html_escape(who)}</small></p>{note_html}</div>')
+    p = d / LOG_NAME
+    if p.exists():
+        meta, body = _load(p)
+        _keep_version(p, meta)
+    else:
+        meta = {"id": secrets.token_hex(6), "type": "log", "title": f"{proj}: daily log", "created": _now(),
+                "author": author or _user(), "tags": [], "links": [], "source": "everyome", "version": 0}
+        body = ""
+    start = re.search(rf'<section\b[^>]*data-day="{day}"[^>]*>', body)
+    if start:
+        end = body.find("</section>", start.end())
+        end = end if end != -1 else len(body)
+        body = body[:end] + note + body[end:]
+    else:
+        heading = time.strftime("%A %d %B %Y", when)
+        body = f'<section class="nb-day" data-day="{day}"><h2>{heading}</h2>{note}</section>\n' + body
+    meta.update(modified=_now(), version=int(meta.get("version") or 0) + 1)
+    _write(p, meta, richtext.sanitize(body))
+    return read(rel)
+
+
+# ------------------------------------------------------------------ sync with Everyome Pocket (phones and iPads)
+# Intent: the phone keeps its own copy and sends whole files back. Files are matched by id, so a move on either side
+# is followed; each side remembers the hash it last saw, so a file changed on both sides is noticed. Nothing is lost:
+# the Mac's version always goes to the history before the phone's version is written.
+import hashlib  # noqa: E402
+
+
+def _hash(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:20]
+
+
+def _doc_id(meta: dict, p: Path) -> str:
+    # Intent: entries written by hand outside Everyome may have no id; their path stands in until they are saved.
+    return str(meta.get("id") or "path:" + _rel(p))
+
+
+def _files_of(p: Path) -> list[dict]:
+    d = p.with_name(p.stem + "_files")
+    return [{"name": f.name, "size": f.stat().st_size} for f in sorted(d.iterdir()) if f.is_file()] if d.is_dir() else []
+
+
+def sync_manifest() -> dict:
+    """Every file the phone should have: id, path, hash and attachments; and every folder."""
+    docs = []
+    for f in _docs(root(), True):
+        meta, _ = _load(f)
+        docs.append({"id": _doc_id(meta, f), "path": _rel(f), "hash": _hash(f), "files": _files_of(f)})
+    folders = []
+    def walk(nodes):
+        for n in nodes:
+            folders.append(n["path"])
+            walk(n["children"])
+    walk(tree())
+    return {"docs": docs, "folders": folders}
+
+
+def _by_id(doc_id: str) -> Path | None:
+    if doc_id.startswith("path:"):
+        p = _inside(doc_id[5:])
+        return p if p.is_file() and ENTRY_RE.match(p.name) else None
+    for f in _docs(root(), True):
+        if _doc_id(_load(f)[0], f) == doc_id:
+            return f
+    return None
+
+
+def sync_get(doc_id: str) -> dict:
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("That file is no longer in the lab book.")
+    meta, body = _load(p)
+    return {"id": _doc_id(meta, p), "path": _rel(p), "hash": _hash(p), "meta": meta, "html": body, "files": _files_of(p)}
+
+
+def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", author: str = "") -> dict:
+    """Save a file sent by a phone. Returns it as saved, and conflict=True if it had also changed here since the phone
+    last saw it (the version from here is then in the history)."""
+    path = (path or "").strip().strip("/")
+    folder, _, name = path.rpartition("/")
+    if not ENTRY_RE.match(name) or not name.endswith(".html"):
+        raise NotebookError(f"{path} isn't a lab book file name.")
+    d = _folder_ok(folder)
+    kind = str(meta_in.get("type") or ("log" if name == LOG_NAME else "entry"))
+    if kind not in KINDS:
+        raise NotebookError("Unknown kind of file.")
+    p, conflict = _by_id(doc_id), False
+    if p is None and (d / name).exists():
+        q = d / name
+        if kind == "log":
+            p = q  # Intent: one daily log per project; the phone's copy and this one are the same log.
+        else:
+            stem, n = name[:-5], 2
+            while (d / f"{stem}-{n}.html").exists():
+                n += 1
+            name = f"{stem}-{n}.html"
+            # Intent: the entry's links to its own attachments follow its new name.
+            html = (html or "").replace(f"{stem}_files/", f"{stem}-{n}_files/")
+    if p is not None:
+        conflict = not base or _hash(p) != base
+        meta, _ = _load(p)
+        _keep_version(p, meta)
+        if p.parent != d and kind != "log":
+            target = d / p.name
+            if target.exists():
+                raise NotebookError(f"{_rel(target)} already exists.")
+            att = p.with_name(p.stem + "_files")
+            p.rename(target)
+            if att.is_dir():
+                att.rename(target.with_name(target.stem + "_files"))
+            p = target
+        q = p.with_suffix(".html")
+    else:
+        meta = {"id": doc_id if not doc_id.startswith("path:") else secrets.token_hex(6), "created": _now(),
+                "author": author or _user(), "links": [], "version": 0}
+        # Intent: credited to the person the phone is paired to; the phone only knows its own name.
+        for k in ("created", "links"):
+            if meta_in.get(k):
+                meta[k] = meta_in[k]
+        q = d / name
+    body = richtext.sanitize(html or "")
+    meta.update(type=kind, title=str(meta_in.get("title") or meta.get("title") or q.stem[11:]).strip(),
+                tags=[str(t) for t in meta_in.get("tags") or meta.get("tags") or []],
+                source=str(meta.get("source") or meta_in.get("source") or "everyome"),
+                modified=str(meta_in.get("modified") or _now()), modified_by=author or _user(),
+                version=max(int(meta.get("version") or 0) + 1, int(meta_in.get("version") or 1)),
+                protocols=_protocol_refs(body))
+    meta.setdefault("id", secrets.token_hex(6))
+    _write(q, meta, body)
+    if p is not None and q != p and p.exists():
+        p.unlink()
+    return {**sync_get(str(meta["id"])), "conflict": conflict}
+
+
+def sync_file_put(doc_id: str, name: str, data: bytes) -> dict:
+    """An attachment sent by a phone, saved under the name its entry already uses."""
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("Send the entry before its attachments.")
+    if len(data) > MAX_ATTACHMENT:
+        raise NotebookError("Attachments can be up to 50 MB.")
+    clean = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(name or "file").name).strip("._") or "file"
+    d = p.with_name(p.stem + "_files")
+    d.mkdir(exist_ok=True)
+    (d / clean).write_bytes(data)
+    return {"name": clean}
+
+
+def sync_file(doc_id: str, name: str) -> Path:
+    p = _by_id(doc_id)
+    if not p:
+        raise NotebookError("That file is no longer in the lab book.")
+    return attachment_file(_rel(p), name)
+
+
+def sync_folder(path: str) -> str:
+    """Make a folder a phone made (and its parents), if it isn't here yet."""
+    parts = [x for x in (path or "").strip("/").split("/") if x]
+    if not parts or any(clean_part(x) != x for x in parts):
+        raise NotebookError(f"Folder names can use letters, numbers, spaces and - _ . ( ); not '{path}'.")
+    d = _inside("/".join(parts))
+    d.mkdir(parents=True, exist_ok=True)
+    return _rel(d)

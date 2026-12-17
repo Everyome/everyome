@@ -11,3 +11,10 @@ dist/
 
 # Pipeline bundles are built for release (python -m everyome.core.pipelines build), not committed
 pipelines/everyome_pipelines/bundles/
+_site/
+
+# Apple apps: the bundled web app is gathered at build time (apple/build_web.py); the Xcode project is generated (apple/project.yml)
+apple/Pocket/Web/
+apple/*.xcodeproj/
+apple/build/
+xcuserdata/

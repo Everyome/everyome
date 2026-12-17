@@ -24,7 +24,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[dev]"
+      # Intent: the window extra is small (pywebview; no web engine), so its imports and fallback are tested too.
+      - run: pip install -e ".[dev,window]"
       - run: pytest -q
   # Intent: the app's screens in a real browser (tests/test_browser.py): pages open without JavaScript errors, dialogs
   # open once and close. Linux only; the screens are the same on every system.

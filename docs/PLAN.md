@@ -106,7 +106,7 @@ SPLiTscape already has the right shape; Everyome generalises it.
 | Checkpointed engine | `analysis/engine.py` | Becomes a base class; SPLiTscape engine subclasses it |
 | Forms | `part1.py` `SETTINGS` + `/api/settings_schema` | Generated from manifest / `nextflow_schema.json` |
 | Navigation | `app.js` `PAGES`, `VIEWS` | Sidebar built from the open module's steps |
-| Themes and house style | `design/themes/`, `app.css`, `COL` / `PALETTE` | Unchanged; shared by all modules |
+| Themes and house style | `design/themes/`, `app.css`, `COL` / `PALETTE` | Shared by all modules; Instrument look and pink-and-green house styles since Dec 2026 |
 | Manuals and playground | `docs/_build_manual.py`, `play_core.js`, `play_ui.js` | Turned into a per-module docs template |
 | Demo cluster and fake Slurm | `demo/` | Each module adds its own small demo dataset |
 

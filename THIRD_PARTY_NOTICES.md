@@ -17,6 +17,9 @@ material from others, each under its own licence, with the licence text next to 
 | nf-core/atacseq 2.1.2 parameter and samplesheet schemas | `everyome/modules/dna/atac/pipeline/` | MIT; `LICENSE-nf-core-atacseq` in the same folder |
 | nf-core/riboseq 2.0.0 parameter and samplesheet schemas | `everyome/modules/rna/riboseq/pipeline/` | MIT; `LICENSE-nf-core-riboseq` in the same folder |
 
+Everyome's own window (`everyome --window`, the optional `window` extra) uses **pywebview**
+(https://github.com/r0x0r/pywebview, BSD 3-Clause License), installed from PyPI and not included in Everyome.
+
 Everyome runs, but does not include, other tools (for example nf-core/rnaseq,
 Nextflow, STAR, Salmon, cutadapt, Scanpy, Harmony, PyDESeq2). Each analysis
 lists the tools it uses and how to cite them in its manual and in each run's

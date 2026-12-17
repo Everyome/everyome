@@ -1,0 +1,186 @@
+<!doctype html>
+<!-- Intent: Mockup A, "Journal". The home page set like a research paper: serif text, monospace metadata,
+     hairline rules, a captioned Figure 1 and numbered sections. Warm paper, one ink colour, one accent. -->
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everyome · Mockup A · Journal</title>
+<style>
+@font-face{font-family:'Source Serif';font-weight:400;src:url('../../everyome/static/fonts/source-serif-4-latin-400-normal.woff2')}
+@font-face{font-family:'Source Serif';font-weight:400;font-style:italic;src:url('../../everyome/static/fonts/source-serif-4-latin-400-italic.woff2')}
+@font-face{font-family:'Source Serif';font-weight:600;src:url('../../everyome/static/fonts/source-serif-4-latin-600-normal.woff2')}
+@font-face{font-family:'JB';font-weight:400;src:url('../../everyome/static/fonts/jetbrains-mono-latin-400-normal.woff2')}
+@font-face{font-family:'JB';font-weight:700;src:url('../../everyome/static/fonts/jetbrains-mono-latin-700-normal.woff2')}
+:root{--paper:#F7F4EE;--ink:#1D1B19;--ink2:#4A4641;--muted:#8A847C;--rule:#D9D3C8;--accent:#9B3B4E;
+  --serif:'Source Serif',Georgia,serif;--mono:'JB',ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.6 var(--serif)}
+a{color:inherit;text-decoration-color:var(--rule);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 32px}
+.mono{font-family:var(--mono);font-size:12px;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:28px 0 18px;border-bottom:1px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:10px;font:400 20px var(--mono);text-decoration:none}
+.brand b{font-weight:700}.brand svg{width:26px;height:26px}
+nav{display:flex;gap:28px}nav a{font:13px var(--mono);text-decoration:none;color:var(--ink2)}
+.meta{display:flex;gap:28px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;padding:64px 0 56px;border-bottom:1px solid var(--rule)}
+h1{font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-.01em;margin:14px 0 24px}
+h1 em{color:var(--accent)}
+.abstract{color:var(--ink2);max-width:34em}
+.abstract b{font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink);font-weight:700;margin-right:6px}
+.actions{display:flex;gap:22px;align-items:center;margin-top:30px}
+.btn{font:13px var(--mono);padding:12px 18px;border:1px solid var(--ink);text-decoration:none;background:var(--ink);color:var(--paper)}
+.btn.ghost{background:none;color:var(--ink)}
+figure{margin:0}
+.panels{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.panel{background:var(--paper);padding:10px 12px 8px;position:relative}
+.panel.wide{grid-column:span 2}
+.panel .tag{position:absolute;top:8px;left:10px;font:700 12px var(--mono)}
+.panel svg{display:block;width:100%;height:auto}
+.panel .lbl{font:9px var(--mono);fill:var(--ink2)}
+figcaption{font-size:14px;line-height:1.5;color:var(--ink2);margin-top:12px}
+figcaption b{font-weight:600;color:var(--ink)}
+section{display:grid;grid-template-columns:200px 1fr;gap:40px;padding:48px 0;border-bottom:1px solid var(--rule)}
+section h2{font:400 26px/1.2 var(--serif);margin:6px 0 0}
+.num{font:12px var(--mono);color:var(--accent)}
+.principles{display:grid;grid-template-columns:1fr 1fr;gap:28px 48px}
+.principles h3{font-size:18px;font-weight:600;margin:0 0 4px}.principles p{margin:0;color:var(--ink2);font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{font:11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:0 12px 8px 0;border-bottom:1px solid var(--ink)}
+td{padding:11px 12px 11px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+td.n{font:13px var(--mono);color:var(--muted);text-align:right}
+pre{font:14px/1.6 var(--mono);background:none;border:1px solid var(--ink);padding:16px 18px;margin:16px 0;overflow-x:auto}
+pre::before{content:'$ ';color:var(--muted)}
+.cite{font-size:16px;border-left:2px solid var(--accent);padding:4px 0 4px 18px;color:var(--ink2)}
+footer{padding:28px 0 48px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="#"><span id="mark"></span><span>every<b>ome</b></span></a>
+    <nav><a href="#analyses">Analyses</a><a href="#install">Install</a><a href="#cite">Cite</a><a href="#">GitHub</a></nav>
+  </header>
+  <div class="meta mono"><span>v0.1.0a8 · early release</span><span>macOS · Linux</span><span>GPL-3.0</span><span>Stowers Institute for Medical Research</span></div>
+
+  <div class="hero">
+    <div>
+      <div class="mono">Open-source omics platform</div>
+      <h1>Every -ome,<br><em>for everyone.</em></h1>
+      <p class="abstract"><b>ABSTRACT</b>Point-and-click omics analysis where every setting stays visible and editable.
+        Everyome runs on your own computer or your own Slurm account over SSH, so your data stays where it is, and
+        every run leaves a protocol, a methods section and a bundle that repeats it exactly.</p>
+      <div class="actions"><a class="btn" href="#install">Install Everyome</a><a class="btn ghost" href="#">View source</a></div>
+    </div>
+    <figure>
+      <div class="panels">
+        <div class="panel"><span class="tag">a</span><svg id="fa" width="240" height="190"></svg></div>
+        <div class="panel"><span class="tag">b</span><svg id="fb" width="240" height="190"></svg></div>
+        <div class="panel wide"><span class="tag">c</span><svg id="fc" width="490" height="70"></svg></div>
+      </div>
+      <figcaption><b>Figure 1.</b> Views produced by Everyome's demo data. <b>a</b>, single-cell clusters (Leiden on
+        Harmony-corrected PCs). <b>b</b>, bulk RNA-seq differential expression (PyDESeq2). <b>c</b>, ATAC-seq coverage
+        in the shared genome browser.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <div><div class="num">§1</div><h2>Principles</h2></div>
+    <div class="principles">
+      <div><h3>Every setting in reach</h3><p>Simple forms for the usual choices; open any step to see exactly what runs, down to the job scripts.</p></div>
+      <div><h3>Your data stays put</h3><p>Runs on your computer or your cluster account. Pipelines ship with Everyome, so the cluster never downloads code.</p></div>
+      <div><h3>Learn as you explore</h3><p>Each module has a manual, a playground with toy data and "how to read this" guides beside its charts.</p></div>
+      <div><h3>A record of every run</h3><p>A lab-book protocol, a draft methods section, references, and a bundle that repeats it exactly.</p></div>
+    </div>
+  </section>
+
+  <section id="analyses">
+    <div><div class="num">§2</div><h2>Analyses</h2><p class="mono" style="margin-top:12px">7 suites · 24 tools</p></div>
+    <table>
+      <thead><tr><th>Suite</th><th>Tools</th><th style="text-align:right">n</th></tr></thead>
+      <tbody>
+        <tr><td>DNA</td><td>Genome assembly · bacterial assembly · annotation (Helixer) · variant calling · ATAC-seq · Hi-C · genome viewer</td><td class="n">7</td></tr>
+        <tr><td>RNA</td><td>Bulk differential expression · abundance · translation (Ribo-seq)</td><td class="n">3</td></tr>
+        <tr><td>Single cell</td><td>SPLiT-seq (SPLiTscape) · 10x scRNA-seq · scATAC-seq · Multiome</td><td class="n">4</td></tr>
+        <tr><td>Spatial</td><td>Visium · Xenium, MERSCOPE, CosMx · Visium HD, Stereo-seq, Curio · cell2location</td><td class="n">4</td></tr>
+        <tr><td>Protein</td><td>Structure prediction · interaction prediction · function annotation (InterProScan)</td><td class="n">3</td></tr>
+        <tr><td>Molecular biology</td><td>Primer design · qPCR analysis</td><td class="n">2</td></tr>
+        <tr><td>Phylogenetics</td><td>Alignment and tree building (MAFFT, trimAl, IQ-TREE)</td><td class="n">1</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="install">
+    <div><div class="num">§3</div><h2>Install</h2></div>
+    <div>
+      <p style="margin-top:0">Paste into a terminal on macOS or Linux. No administrator rights needed; afterwards there is an Everyome icon and you never need the terminal again.</p>
+      <pre>curl -fsSL https://everyome.app/install.sh | bash</pre>
+      <p class="mono" style="text-transform:none">Choose <span style="color:var(--ink)">Demo cluster</span> to try every analysis with example data.</p>
+    </div>
+  </section>
+
+  <section id="cite">
+    <div><div class="num">§4</div><h2>Cite</h2></div>
+    <p class="cite">Horkan, H. R. <i>Everyome: every -ome, for everyone.</i> Stowers Institute for Medical Research (2026). Please also cite the tools each run used; every methods section lists them.</p>
+  </section>
+
+  <footer class="mono"><span>© 2026 Helen R Horkan · GPL v3+</span><span>Contribute · Report a problem</span></footer>
+</div>
+<script>
+// Intent: the Everyome "growth rings" mark as an inline SVG string, recolourable per mockup.
+window.ringsSVG=function(cols,sw){ sw=sw||5; return `<svg viewBox="0 0 100 100" aria-hidden="true">
+<path d="M76.05 28.15 A34 34 0 1 1 23.95 28.15" fill="none" stroke="${cols[0]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M74.15 43.53 A25 25 0 1 1 39.43 27.34" fill="none" stroke="${cols[1]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M65.76 52.78 A16 16 0 1 1 50 34" fill="none" stroke="${cols[2]}" stroke-width="${sw}" stroke-linecap="round"/>
+<path d="M55.73 54.02 A7 7 0 1 1 52.96 43.66" fill="none" stroke="${cols[3]}" stroke-width="${sw}" stroke-linecap="round"/></svg>`; };
+
+// Intent: shared, deterministic figure generators for the homepage mockups (fake but plausible data:
+// UMAP-like clusters, a volcano plot, a coverage track), drawn as plain SVG so each mockup can style them.
+(function(){
+  function rng(seed){ return function(){ seed = (seed*1664525+1013904223)>>>0; return seed/4294967296; }; }
+  function gauss(r){ let u=0,v=0; while(!u)u=r(); while(!v)v=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+  const NS='http://www.w3.org/2000/svg';
+  function el(n,a,p){ const e=document.createElementNS(NS,n); for(const k in a)e.setAttribute(k,a[k]); if(p)p.appendChild(e); return e; }
+
+  // UMAP-style scatter: k clusters with points; colours from opts.palette
+  window.figUmap=function(svg,o){
+    const r=rng(o.seed||7), W=+svg.getAttribute('width')||400, H=+svg.getAttribute('height')||300;
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    const cs=[[.25,.3],[.62,.22],[.78,.58],[.4,.7],[.15,.62],[.55,.48]];
+    cs.forEach((c,i)=>{ const n=o.n||140, sx=.05+r()*.04, sy=.04+r()*.04;
+      for(let j=0;j<n;j++){ el('circle',{cx:(c[0]+gauss(r)*sx)*W, cy:(c[1]+gauss(r)*sy)*H, r:o.r||1.6,
+        fill:o.palette[i%o.palette.length], 'fill-opacity':o.alpha||.8},svg); }
+      if(o.labels) el('text',{x:c[0]*W+ (o.lx||14), y:c[1]*H-(o.ly||14), class:'lbl'},svg).textContent=o.labels[i];
+    });
+  };
+  // Volcano: grey background, coloured significant points
+  window.figVolcano=function(svg,o){
+    const r=rng(o.seed||3), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    for(let i=0;i<900;i++){ const x=gauss(r)*1.1, y=Math.abs(x)*(1.2+r()*2.2)+r()*.8;
+      const sig=Math.abs(x)>1.2&&y>2.5;
+      el('circle',{cx:W/2+x*W/7, cy:H-8-y*H/9, r:1.5, fill:sig?(x>0?o.up:o.down):o.ns, 'fill-opacity':sig?.9:.45},svg); }
+    el('line',{x1:0,x2:W,y1:H-8-2.5*H/9,y2:H-8-2.5*H/9,stroke:o.axis,'stroke-dasharray':'2 3','stroke-width':.7},svg);
+  };
+  // Coverage track: filled area
+  window.figTrack=function(svg,o){
+    const r=rng(o.seed||11), W=+svg.getAttribute('width'), H=+svg.getAttribute('height');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    let d=`M0 ${H}`, v=.3;
+    for(let x=0;x<=W;x+=2){ v=Math.max(.05,Math.min(1,v+(r()-.5)*.12)); const peak=Math.exp(-Math.pow((x-W*.38)/14,2))*.9+Math.exp(-Math.pow((x-W*.71)/9,2))*.7;
+      d+=` L${x} ${H-(Math.min(1,v*.35+peak))*H*.92}`; }
+    el('path',{d:d+` L${W} ${H} Z`, fill:o.fill, 'fill-opacity':o.alpha||1},svg);
+  };
+})();
+</script>
+<script>
+document.getElementById('mark').innerHTML=ringsSVG(['#1D1B19','#1D1B19','#1D1B19','#9B3B4E'],6);
+const pal=['#1D1B19','#9B3B4E','#8A847C','#4A4641','#C9A9AE','#B9B2A6'];
+figUmap(document.getElementById('fa'),{palette:pal,n:90,r:1.4,labels:['T','B','NK','Mono','DC','Plt'],lx:10,ly:10});
+figVolcano(document.getElementById('fb'),{up:'#9B3B4E',down:'#1D1B19',ns:'#B9B2A6',axis:'#8A847C'});
+figTrack(document.getElementById('fc'),{fill:'#1D1B19'});
+</script>
+</body>
+</html>

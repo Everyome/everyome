@@ -197,6 +197,11 @@ class Engine(BaseEngine):
         with open(d / "order_sheet.csv", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=["name", "sequence", "length", "tm"])
             w.writeheader(); w.writerows(rows)
+        # Intent: a sheet Benchling's spreadsheet import can read (Name, Bases), for free accounts without API access.
+        with open(d / "benchling_oligos.csv", "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["Name", "Bases"])
+            w.writerows([[r["name"], r["sequence"]] for r in rows])
         self._genbank(d / f"{prefix}_with_primers.gb", [p for p in pairs if p["n"] in chosen], prefix)
         files = sorted(x.name for x in d.iterdir())
         self.state.update(step="exported", exported=files, chosen=chosen[0])

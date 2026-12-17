@@ -3,7 +3,8 @@ takes it away. The one-line installer adds it for you.
 
 macOS: Everyome.app in ~/Applications (found by Spotlight), and a tile in the Dock. Linux: an entry in the app menu and, if
 there is a Desktop folder, an icon there. Both run the same small launcher, which starts Everyome in the background
-(or, if it is already running, just opens it in the browser) and keeps its messages in ~/.everyome/logs/app.log.
+(or, if it is already running, just opens it) and keeps its messages in ~/.everyome/logs/app.log. With the `window`
+extra installed (pywebview), the launcher opens Everyome in its own window (`--window`) instead of the browser.
 Everything is made on this computer, so macOS doesn't treat it as a download from an unknown developer.
 """
 from __future__ import annotations
@@ -27,14 +28,27 @@ BUNDLE_ID = "org.everyome.app"
 MARK = "# Everyome launcher, made by `everyome --shortcut`."
 
 
-def launcher(python: str) -> str:
-    """The script the icon runs: start Everyome in the background with this Python, then return straight away."""
+def window_installed(python: str) -> bool:
+    """True if this Python has pywebview, so the icon can open Everyome in its own window (everyome/window.py)."""
+    if os.path.realpath(python) == os.path.realpath(sys.executable):
+        from everyome import window
+        return window.available()
+    try:
+        return subprocess.run([python, "-c", "import webview"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def launcher(python: str, window: bool = False) -> str:
+    """The script the icon runs: start Everyome in the background with this Python, then return straight away.
+    window: open Everyome in its own window (needs pywebview) instead of the browser."""
+    where, flag = ("in its own window", " --window") if window else ("in your browser", "")
     return f"""#!/bin/bash
 {MARK}
-# Starts Everyome in the background and opens it in your browser; if it is already running, just opens it.
+# Starts Everyome in the background and opens it {where}; if it is already running, just opens it.
 # Messages go to ~/.everyome/logs/app.log. Stop Everyome with Quit in the app.
 mkdir -p "$HOME/.everyome/logs"
-nohup {shlex.quote(python)} -m everyome "$@" >> "$HOME/.everyome/logs/app.log" 2>&1 &
+nohup {shlex.quote(python)} -m everyome{flag} "$@" >> "$HOME/.everyome/logs/app.log" 2>&1 &
 """
 
 
@@ -149,9 +163,12 @@ def _linux_paths(home: Path, env) -> dict[str, Path]:
 
 
 def create(home: Path | None = None, system: str | None = None, python: str | None = None, env=None,
-           run=subprocess.run) -> list[str]:
-    """Add the icon. Returns plain-language lines saying what was made."""
+           run=subprocess.run, window: bool | None = None) -> list[str]:
+    """Add the icon. Returns plain-language lines saying what was made. window: open Everyome in its own window
+    (default: when this Python has pywebview)."""
     home, system, python, env = home or Path.home(), system or platform.system(), python or sys.executable, env or os.environ
+    window = window_installed(python) if window is None else window
+    opens = "it opens Everyome in its own window." if window else "it opens Everyome in your browser."
     if system == "Darwin":
         app = _mac_app(home)
         if app.exists():
@@ -161,12 +178,13 @@ def create(home: Path | None = None, system: str | None = None, python: str | No
         (app / "Contents" / "MacOS").mkdir(parents=True)
         (app / "Contents" / "Resources").mkdir()
         exe = app / "Contents" / "MacOS" / "Everyome"
-        exe.write_text(launcher(python))
+        exe.write_text(launcher(python, window))
         exe.chmod(0o755)
         info = {"CFBundleName": "Everyome", "CFBundleDisplayName": "Everyome", "CFBundleIdentifier": BUNDLE_ID,
                 "CFBundleExecutable": "Everyome", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": __version__,
                 "LSMinimumSystemVersion": "11.0",
-                # Intent: no Dock icon; the launcher returns at once and Everyome lives in the browser.
+                # Intent: no Dock icon of its own; the launcher returns at once and Everyome lives in the browser
+                # (or, with --window, in a window whose process shows Everyome's icon in the Dock).
                 "LSUIElement": True}
         if _icns(app / "Contents" / "Resources" / "Everyome.icns"):
             info["CFBundleIconFile"] = "Everyome"
@@ -180,7 +198,7 @@ def create(home: Path | None = None, system: str | None = None, python: str | No
         if in_dock:
             lines.append(in_dock)
         return lines + [("Click it in the Dock, or press ⌘ Space and type Everyome" if in_dock else
-                         "Open it by pressing ⌘ Space and typing Everyome") + "; it opens Everyome in your browser."]
+                         "Open it by pressing ⌘ Space and typing Everyome") + "; " + opens]
     if system == "Linux":
         p = _linux_paths(home, env)
         made = []
@@ -188,7 +206,7 @@ def create(home: Path | None = None, system: str | None = None, python: str | No
             if p[key].exists() and not _ours(p[key]):
                 return [f"Left {p[key]} alone: it isn't one Everyome made."]
         p["launcher"].parent.mkdir(parents=True, exist_ok=True)
-        p["launcher"].write_text(launcher(python))
+        p["launcher"].write_text(launcher(python, window))
         p["launcher"].chmod(0o755)
         p["icon"].parent.mkdir(parents=True, exist_ok=True)
         p["icon"].write_bytes(ICON.read_bytes())
@@ -205,7 +223,7 @@ def create(home: Path | None = None, system: str | None = None, python: str | No
             if shutil.which("gio"):
                 subprocess.run(["gio", "set", str(p["desktop"]), "metadata::trusted", "true"], capture_output=True)
             made.append(f"Added an Everyome icon to your desktop ({p['desktop'].parent}).")
-        return made + ["It opens Everyome in your browser."]
+        return made + [opens[0].upper() + opens[1:]]
     return [f"An Everyome icon isn't available on {system} yet; start it with the `everyome` command."]
 
 

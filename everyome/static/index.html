@@ -18,8 +18,12 @@
 </head>
 <body>
 <header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Show the menu" aria-controls="side" aria-expanded="false">☰</button>
   <a class="brand" href="#" data-go="home" aria-label="Everyome home"><svg class="brand-mark" id="brand-mark" viewBox="0 0 100 100" aria-hidden="true"></svg><span class="brand-word">every<b>ome</b></span></a>
   <span class="tagline">Every -ome, for everyone.</span>
+  <nav class="areas" id="areas" aria-label="Areas">
+    <button type="button" data-go="home">Home</button><button type="button" data-go="notebook">Lab book</button><button type="button" data-go="analysis">Analysis</button><button type="button" data-go="prefs">Settings</button>
+  </nav>
   <span class="spacer"></span>
   <div class="style-picker">
     <span class="tdots" id="tdots" aria-hidden="true"></span>
@@ -43,5 +47,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
+<script src="benchling.js"></script>
+<script src="notebook.js"></script>
 </body>
 </html>

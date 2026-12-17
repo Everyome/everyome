@@ -183,6 +183,23 @@ def test_viewer_with_no_cluster(demo_client, tmp_path):
         assert (new / "results" / f).read_text() == (rd / "results" / f).read_text(), f
 
 
+def test_runs_made_in_the_same_second_stay_apart(demo_client, tmp_path, monkeypatch):
+    # Two runs created within one second used to get the same ID, and the second overwrote the first.
+    from everyome.core import runs
+    real = runs.time.strftime
+    monkeypatch.setattr(runs.time, "strftime", lambda fmt, *a: real(fmt, (2026, 12, 12, 18, 18, 27, 0, 0, -1)))
+    c = demo_client
+    ok(c.post("/api/connect", json={"mode": "local"}))
+    ex = tmp_path / "Everyome/examples" / MID
+    p = ok(c.post("/api/project/create", json={"name": "two_at_once"}))
+    made = [ok(c.post("/api/run/create", json={"module": MID, "values": {"genome": str(ex / g)}}))
+            for g in ("draft_genome.fa", "draft_genome.fa", "draft_genome.fa")]
+    assert [r["id"] for r in made] == ["viewer_20261212-181827", "viewer_20261212-181827-2", "viewer_20261212-181827-3"]
+    listed = ok(c.post("/api/project/open", json={"dir": p["dir"]}))["runs"]
+    assert [r["id"] for r in listed] == [r["id"] for r in made]
+    assert all((tmp_path / "Everyome/projects/two_at_once/runs" / r["id"] / "params.json").exists() for r in made)
+
+
 def test_fasta_index_gz_and_uneven(tmp_path):
     """Any line layout and gzip read back the same bases at any position, and the GC profile adds up."""
     import random
@@ -231,6 +248,26 @@ def test_tracks(tmp_path):
     prokka.write_text("##gff-version 3\nc1\tProkka\tCDS\t10\t99\t.\t+\t0\tID=X_1;product=thing\n##FASTA\n>c1\nACGT\n")
     pg, _ = read_genes(prokka)
     assert pg["c1"].items[0]["product"] == "thing"
+    # tRNAscan-SE / Infernal style: RNAs with no gene above them are their own genes, next to normal genes.
+    mixed = tmp_path / "mixed.gff3"
+    mixed.write_text("##gff-version 3\nc1\tx\tregion\t1\t5000\t.\t+\t.\tID=c1\n"
+                     "c1\tx\tgene\t101\t900\t.\t+\t.\tID=g1\nc1\tx\tmRNA\t101\t900\t.\t+\t.\tID=g1.t1;Parent=g1\n"
+                     "c1\tx\tCDS\t101\t900\t.\t+\t0\tParent=g1.t1\n"
+                     "c1\ttRNAscan-SE\ttRNA\t2001\t2072\t50\t-\t.\tID=trna1;Name=tRNA-Ala(AGC)\n"
+                     "c1\tInfernal\trRNA\t3001\t3120\t.\t+\t.\tID=rrna1;Name=5S_rRNA\n"
+                     "c1\tRepeatMasker\tdispersed_repeat\t4001\t4200\t.\t+\t.\tID=1\n")
+    mg, minfo = read_genes(mixed)
+    assert [(g["name"] or g["id"], g["start"], g["end"]) for g in mg["c1"].items] == \
+        [("g1", 100, 900), ("tRNA-Ala(AGC)", 2000, 2072), ("5S_rRNA", 3000, 3120)]
+    assert mg["c1"].items[1]["exons"] == [(2000, 2072)] and mg["c1"].items[1]["cds"] == [] and minfo["genes"] == 3
+    # RepeatMasker GFF: no genes at all, so every feature is drawn as a block, named by its repeat family.
+    rm = tmp_path / "repeats.gff"
+    rm.write_text('##gff-version 2\nc1\tRepeatMasker\tdispersed_repeat\t1\t500\t3.0\t+\t.\tID=1;Target "Motif:rnd-5_family-1152" 4310 10338\n'
+                  'c1\tRepeatMasker\tdispersed_repeat\t501\t800\t0.0\t+\t.\tID=2;Target "Motif:(CCCTAA)n" 1 300\n'
+                  'c1\tRepeatMasker\tdispersed_repeat\t501\t800\t0.0\t-\t.\tID=2;Target "Motif:(CCCTAA)n" 1 300\n')
+    rg, rinfo = read_genes(rm)
+    assert [g["name"] for g in rg["c1"].items] == ["rnd-5_family-1152", "(CCCTAA)n", "(CCCTAA)n"]  # repeated IDs kept apart
+    assert rg["c1"].count(0, 600) == 3 and rinfo["genes"] == 3
     bed = tmp_path / "r.bed"
     bed.write_text("track name=x\nc1\t10\t20\tpeak1\t5\t+\nc1\t15\t40\nc2\t0\t5\n")
     b = read_bed(bed)

@@ -20,8 +20,16 @@ SERIF = {"Playfair Display", "Source Serif 4", "Fraunces", "Cormorant Garamond",
          "EB Garamond", "Libre Baskerville", "Spectral", "Instrument Serif", "Young Serif", "Newsreader", "Bodoni Moda", "Gloock", "Alegreya"}
 
 
+# Intent: every theme is set in IBM Plex (sans for text, mono for labels and code), so the app reads as one
+# instrument whatever its colours; the theme's own font choice stays in themes.py/species.py as a record.
+# Creator (Gothic Cream, the SPLiTscape house style) keeps its own fonts, which are part of what it is.
+PLEX = {"display": '"IBM Plex Sans",sans-serif', "body": '"IBM Plex Sans",sans-serif', "label": '"IBM Plex Mono",monospace',
+        "mono": '"IBM Plex Mono",monospace'}
+
+
 def stack(name, role, theme_id):
-    # Intent: the house style prefers the desktop fonts named in the design system.
+    if theme_id != "gothic":
+        return PLEX[role]
     if theme_id == "gothic":
         return {"display": 'Didot,"Bodoni 72","Playfair Display",Georgia,serif', "body": 'Georgia,"Source Serif 4",serif',
                 "label": 'Optima,"Gill Sans","Gill Sans MT","Work Sans",sans-serif', "mono": '"JetBrains Mono","SF Mono",Menlo,monospace'}[role]
@@ -38,6 +46,13 @@ def palette(base, surface, need, toward):
     return [until(c, surface, need, toward) for c in ext[:18]]
 
 
+def _button(m):
+    txt = max(("#1A1418", "#FFFFFF"), key=lambda c: contrast(c, m["rulecol"]))
+    if contrast(txt, m["rulecol"]) >= 4.5:
+        return {"btnbg": m["rulecol"], "btnink": txt}
+    return {"btnbg": m["ink"], "btnink": m["bg"]}
+
+
 def mode_vars(t, mode):
     m = t[mode]
     dark = mode == "dark"
@@ -47,6 +62,9 @@ def mode_vars(t, mode):
         "golddk": m["primary"], "gold": m["rulecol"], "goldlt": m["topbar_accent"], "crypt": m["topbar"], "plum": mix(m["topbar"], m["primary"], .28),
         "ox": m["accent"], "wine": m["accent"], "tinta": mix(m["surface"], m["rulecol"], .10), "tintb": mix(m["surface"], m["accent"], .09),
         "ok": ok, "topink": m["topbar_ink"], "disabled": mix(m["muted"], m["bg"], .45),
+        # Primary buttons: filled with the theme's bright colour (gold) and near-black or white text, whichever reads
+        # better; where neither reaches AA (4.5:1) the button is filled with ink instead.
+        **_button(m),
         "palette": palette(t["data"], m["surface"], 2.2 if dark else 2.0, "#FFFFFF" if dark else "#000000"),
     }
 
@@ -54,7 +72,7 @@ def mode_vars(t, mode):
 def main():
     out, families = [], set()
     for t in ALL:
-        f = t["fonts"]
+        f = t["fonts"] if t["id"] == "gothic" else {"display": "IBM Plex Sans", "body": "IBM Plex Sans", "mono": "IBM Plex Mono"}
         families |= {f["display"], f["body"], f.get("label", f["body"]), f["mono"]}
         out.append({"id": t["id"], "name": t["name"], "species": t["species"], "common": t["common"], "group": t["group"],
                     "style": t.get("style", "classic"), "swatches": [c for c, _ in t["source"]],

@@ -28,7 +28,10 @@ const COL = { gold: "#C2A24A", golddk: "#8F7529", goldlt: "#DFC684", ox: "#6E1B2
   muted: "#5A5260", rule: "#D6CBB6", card: "#FBF7EF", parch: "#E7DECC", ok: "#5E6B2E" };
 let PALETTE = ["#C2A24A", "#6E1B2B", "#32203A", "#8F7529", "#A83B50", "#5A5260", "#DFC684", "#0E8F8A", "#B9AEC0"];
 
+// Intent: Everyome Pocket (phones and iPads, pocket.js) answers the same calls from the device's own storage.
+const POCKET = !!window.EveryomePocket;
 async function api(path, { method = "GET", body, headers = {} } = {}) {
+  if (POCKET) return window.EveryomePocket.api(path, { method, body, headers });
   const opt = { method, headers: { ...headers } };
   if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["content-type"] = "application/json"; }
   const r = await fetch(path, opt);
@@ -65,11 +68,29 @@ async function openRun() {
 }
 const runDone = () => !!ST.state?.run?.done || (ST.state?.run && !hasBatch(curModule()));
 
+// Intent: Everyome has four areas; the top bar switches between them and the sidebar shows only the current one.
+const AREAS = [["home", "Home"], ["notebook", "Lab book"], ["analysis", "Analysis"], ["prefs", "Settings"]];
+function areaOf(id) {
+  if (id === "home") return "home";
+  if (id === "notebook") return "notebook";
+  if (["prefs", "benchling"].includes(id)) return "prefs";
+  return "analysis";
+}
+// Other scripts (the lab book) draw their own sidebar for their area.
+const SIDES = {};
+
 function pages() {
   const s = ST.state || {}, m = curModule();
+  // Intent: on a phone, the Analysis area is for choosing and learning: suites, the picker, manuals and playgrounds.
+  if (POCKET) return areaOf(ST.page) === "prefs" ? [{ group: "Settings", medal: "✦", items: [{ id: "prefs", title: "Sync", ok: true, done: false }] }]
+    : [{ group: "Find an analysis", medal: "✦", items: [{ id: "analysis", title: "Suites and picker", ok: true, done: false }] },
+      { group: "Manuals", medal: "?", items: ST.modules.filter(x => x.has_manual).map(x => ({ id: "manual:" + x.id, title: x.name, ok: true, done: false })) },
+      { group: "Playgrounds", medal: "▶", items: ST.modules.filter(x => x.playground).map(x => ({ id: "playground:" + x.id, title: x.name, ok: true, done: false })) }];
+  if (areaOf(ST.page) === "prefs") return [{ group: "Settings", medal: "✦", items: [
+    { id: "prefs", title: "General", ok: true, done: false }, { id: "benchling", title: "Benchling", ok: true, done: false }] }];
   const groups = [
-    { group: "Get started", medal: "✦", items: [
-      { id: "home", title: "Home", ok: true, done: false },
+    { group: "Set up", medal: "✦", items: [
+      { id: "analysis", title: "Overview", ok: true, done: false },
       { id: "connect", title: "Connect", ok: true, done: s.connected },
       { id: "project", title: "Project", ok: s.connected, done: !!s.project }] },
     { group: "Analyses", medal: "I", items: [
@@ -87,6 +108,11 @@ function pages() {
 }
 
 function renderSide() {
+  const area = areaOf(ST.page);
+  document.body.dataset.area = area;
+  $$("#areas button").forEach(b => b.setAttribute("aria-current", b.dataset.go === area ? "page" : "false"));
+  if (area === "home") { $("#side").innerHTML = ""; return; }
+  if (SIDES[area]) { SIDES[area]($("#side")); return; }
   $("#side").innerHTML = pages().map(g => `<div class="grp"><span class="medal" aria-hidden="true">${g.medal}</span><span class="label">${esc(g.group)}</span></div>
     <ol>${g.items.map(p => `<li><button data-page="${p.id}" ${p.ok ? "" : "disabled"} ${ST.page === p.id ? 'aria-current="page"' : ""}>
       ${esc(p.title)}${p.done ? '<span class="tick" aria-label="done">✓</span>' : ""}</button></li>`).join("")}</ol>`).join("") +
@@ -114,6 +140,9 @@ async function refreshState() {
 }
 
 async function go(id) {
+  // Intent: a page with unsaved work (the lab book editor) can ask before it is left.
+  if (window.Everyome?.leaveGuard && !window.Everyome.leaveGuard(id)) return;
+  drawer(false);
   clearTimers(); ST.page = id; renderSide();
   // Intent: a fresh page element on every visit. Views attach their click handlers to it; emptying and reusing the
   // old one kept every earlier visit's handlers, so one Browse click opened a file dialog per visit.
@@ -127,6 +156,16 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-page]"); if (b && !b.disabled) go(b.dataset.page);
   const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); go(g.dataset.go); }
 });
+
+// Intent: on phones the sidebar is a drawer opened from the ☰ button; choosing a page (or tapping outside) closes it.
+function drawer(open) {
+  document.body.classList.toggle("drawer", open);
+  $("#menu-btn")?.setAttribute("aria-expanded", open);
+}
+$("#menu-btn").onclick = () => drawer(!document.body.classList.contains("drawer"));
+document.addEventListener("click", e => { if (document.body.classList.contains("drawer") && !e.target.closest("#side,#menu-btn")) drawer(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") drawer(false); });
+$("#side").addEventListener("click", e => { if (e.target.closest("[data-page],[data-folder],[data-kind]")) setTimeout(() => drawer(false), 0); });
 
 const head = (medal, kicker, title, lede) => `<div class="kicker"><span class="medal" aria-hidden="true">${medal}</span><span class="label">${esc(kicker)}</span></div>
   <h1>${esc(title)}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}`;
@@ -608,8 +647,8 @@ const sourceTag = m => m.source === "community" ? `<span class="tag ready" title
 const moduleCard = m => `<div class="choice" aria-pressed="${curModule()?.id === m.id}"><div class="label">${esc(suiteName(m.suite))} · v${esc(m.version)}</div><h3>${esc(m.name)}</h3><p>${esc(m.summary)}</p>
   <div class="tags">${m.kind.map(k => `<span class="tag">${{ batch: "Cluster jobs", interactive: "Live session", local: "Runs here" }[k]}</span>`).join("")}${sourceTag(m)}</div>
   ${m.source === "unreviewed" ? `<p class="small muted" style="margin-top:8px">Your own module, loaded from your folder. It has not been reviewed; only run code you trust.</p>` : ""}
-  ${isLocalMode() && !isLocal(m) ? `<p class="small muted" style="margin-top:8px">Needs a cluster: connect to yours, or try it on the demo cluster.</p>` : ""}
-  <div class="acts"><button class="btn primary small" data-pick="${esc(m.id)}" ${isLocalMode() && !isLocal(m) ? "disabled" : ""}>Start a new run</button>${m.has_manual ? `<button class="btn small" data-man="${esc(m.id)}">Read the manual</button>` : ""}${m.playground ? `<button class="btn small" data-go="playground:${esc(m.id)}">Try the playground</button>` : ""}</div></div>`;
+  ${!POCKET && isLocalMode() && !isLocal(m) ? `<p class="small muted" style="margin-top:8px">Needs a cluster: connect to yours, or try it on the demo cluster.</p>` : ""}
+  <div class="acts">${POCKET ? "" : `<button class="btn primary small" data-pick="${esc(m.id)}" ${isLocalMode() && !isLocal(m) ? "disabled" : ""}>Start a new run</button>`}${m.has_manual ? `<button class="btn small" data-man="${esc(m.id)}">Read the manual</button>` : ""}${m.playground ? `<button class="btn small" data-go="playground:${esc(m.id)}">Try the playground</button>` : ""}</div></div>`;
 function wireModuleCards(el) {
   el.addEventListener("click", e => {
     const mn = e.target.closest("[data-man]"); if (mn) return go("manual:" + mn.dataset.man);
@@ -630,7 +669,7 @@ VIEWS.modules = async el => {
   el.innerHTML = head("I", "Analyses", "Choose an analysis",
     "Each analysis is a module with its own settings, manual and demo data. Every setting can be changed; the defaults are a sensible place to start.") +
     suites.map(su => `<h2>${esc(su.name)}</h2><div class="grid g2">${r.modules.filter(m => m.suite === su.id).map(moduleCard).join("")}</div>`).join("") +
-    `<p class="small" style="margin-top:18px">More suites are on the way. <button class="btn small" data-go="home">See all suites</button></p>` +
+    `<p class="small" style="margin-top:18px">More suites are on the way. <button class="btn small" data-go="analysis">See all suites</button></p>` +
     (r.problems.length ? `<h2>Modules that could not load</h2>${r.problems.map(p => `<div class="notice warn mono small">${esc(p)}</div>`).join("")}` : "") +
     `<p class="small muted" style="margin-top:22px">${r.community ? "Community modules are on: those marked <i>Community · reviewed</i> were checked and signed by the registry's reviewers."
       : "Community modules are switched off in this version."}${r.modules.some(m => m.source === "unreviewed") ? " Modules marked <i>Unreviewed</i> come from your own folder (EVERYOME_DEV_MODULES)." : ""}</p>`;
@@ -638,26 +677,24 @@ VIEWS.modules = async el => {
 };
 
 // ------------------------------------------------------------------ home and suites
-VIEWS.home = async el => {
+VIEWS.analysis = async el => {
   const cat = ST.suites, A = ST.answers;
   const chips = (list, key) => `<div class="chips" role="group">${list.map(x => `<button type="button" class="chip" data-${key}="${esc(x.id)}" aria-pressed="${A[key === "d" ? "data" : "aims"].includes(x.id)}">${esc(x.label)}</button>`).join("")}</div>`;
-  el.innerHTML = `<div class="hero"><svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">${ringsMark(COL.gold, COL.ox)}</svg><div class="label">Welcome to Everyome</div><h1>Every -ome, for everyone.</h1>
-      <p class="lede">Everyome helps biologists analyse omics data without writing code. Choose an analysis, point it at your data,
-      and Everyome runs it for you, explains what each result means, and keeps a record of exactly what was done.</p>
-      <div class="grid g4 points">
-        <div><div class="label">Simple to start</div><p>Step-by-step pages with sensible defaults.</p></div>
-        <div><div class="label">Nothing hidden</div><p>Every setting can be seen and changed, with a plain explanation.</p></div>
-        <div><div class="label">Learn as you go</div><p>Manuals, demo data and guides to reading your results.</p></div>
-        <div><div class="label">Your data stays yours</div><p>Runs on your own computer or cluster account. Free and open source.</p></div>
-      </div>
-      <div class="row" style="margin-top:20px"><button class="btn primary" data-go="${ST.state.connected ? (ST.state.project ? "modules" : "project") : "connect"}">${ST.state.connected ? "Continue →" : "Get started →"}</button>
-        <button class="btn" id="tofind">Not sure where to start?</button></div></div>
+  el.innerHTML = (POCKET ? head("I", "Analysis", "Find an analysis",
+      "Tell Everyome about your data and what you want to find out, and it suggests where to start. Each analysis has a manual, and many have a playground to try.")
+    : head("I", "Analysis", "Analyse your data",
+      "Choose an analysis, point it at your data, and Everyome runs it for you, explains what each result means, and keeps a record of exactly what was done.")) +
+    (POCKET ? `<div class="notice small">Analyses run in Everyome on your computer. Here you can find the right one, read its manual and try its playground.</div>
+        <div class="row" style="margin-bottom:8px"><button class="btn primary" id="tofind">Find the right analysis</button></div>`
+      : `<div class="row" style="margin-bottom:8px"><button class="btn primary" data-go="${ST.state.connected ? (ST.state.project ? "modules" : "project") : "connect"}">${ST.state.connected ? "Continue →" : "Get started →"}</button>
+        <button class="btn" id="tofind">Not sure where to start?</button></div>`) +
+    `
     <h2>Suites</h2>
     <div class="grid g4">${cat.suites.map(su => `<button class="suitebox" data-suite="${esc(su.id)}"><h3>${esc(su.name)}</h3><p>${esc(su.blurb)}</p>
       <span class="tag${su.ready ? " ready" : ""}">${su.ready ? "Ready to use" : "In progress"}</span></button>`).join("")}</div>
     <h2 id="find">Find the right analysis</h2>
     <div class="card"><p>Tell Everyome about your data and what you want to find out, and it will suggest where to start. Choose as many as fit.
-      <span class="muted">Your answers stay on this computer.</span></p>
+      <span class="muted">Your answers stay on this ${POCKET ? "device" : "computer"}.</span></p>
       <div class="label" style="margin:16px 0 8px">What kind of data do you have?</div>${chips(cat.data_types, "d")}
       <div class="label" style="margin:18px 0 8px">What do you want to find out?</div>${chips(cat.aims, "a")}
       <div class="row" style="margin-top:18px"><button class="btn primary" id="suggest">Suggest analyses</button><button class="btn" id="clear">Clear</button></div>
@@ -680,9 +717,93 @@ VIEWS.home = async el => {
   });
   $("#tofind", el).onclick = () => $("#find", el).scrollIntoView({ behavior: "smooth" });
   $("#suggest", el).onclick = e => guarded(e.currentTarget, async () => { await show(); if (!A.data.length && !A.aims.length) toast("Choose your data type or an aim first."); });
-  $("#clear", el).onclick = () => { A.data = []; A.aims = []; go("home"); };
+  $("#clear", el).onclick = () => { A.data = []; A.aims = []; go("analysis"); };
   if (A.data.length || A.aims.length) await show();
 };
+
+// Home: the four areas as big choices, and the latest lab book entries.
+VIEWS.home = async el => {
+  const card = (go_, label, title, text) => `<button class="choice areabox" data-go="${go_}"><div class="label">${label}</div><h3>${title}</h3><p>${text}</p></button>`;
+  el.innerHTML = `<div class="hero"><svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">${ringsMark(COL.gold, COL.ox)}</svg><div class="label">Welcome to Everyome</div><h1>Every -ome,<br><span class="em">for everyone.</span></h1>
+      <p class="lede">A free, open lab book and omics analysis platform for biologists. Keep your notes, protocols and results in one place,
+      and analyse your data without writing code.</p></div>
+    <div class="grid g3">
+      ${card("notebook", "Write it down", "Lab book", "Your notebook: projects and folders of dated entries, protocols and results. Every analysis can add its record here, and so can AI assistants such as Claude.")}
+      ${POCKET ? card("analysis", "Learn", "Find an analysis", "Find the right analysis for your data, read the manuals and try the playgrounds. Analyses run in Everyome on your computer.")
+        : card("analysis", "Analyse", "Analysis", "Choose an analysis, point it at your data, and Everyome runs it on this computer or your cluster, explains the results and records what was done.")}
+      ${POCKET ? card("prefs", "Keep in step", "Sync", "Pair this device with Everyome on your computer, so your lab book goes both ways.")
+        : card("prefs", "Set up", "Settings", "Where your lab book is kept, links to other tools such as Benchling, and your phone or iPad.")}
+    </div>
+    <h2>Recent lab book entries</h2><div id="recent"><p class="small muted">Loading…</p></div>
+    <p class="small muted" style="margin-top:28px">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
+  try {
+    const r = (await api("/api/notebook/entries")).entries.slice(0, 6);
+    $("#recent", el).innerHTML = r.length ? `<div class="grid g3">${r.map(e => `<button class="choice" data-nbopen="${esc(e.path)}"><div class="label">${esc(e.date)} · ${esc(e.path.split("/")[0])}</div>
+        <h3>${esc(e.title)}</h3><p class="small">${esc(e.preview)}</p></button>`).join("")}</div>`
+      : `<div class="empty">No entries yet. <button class="btn small" data-go="notebook">Open the lab book</button></div>`;
+  } catch (e) { $("#recent", el).innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+};
+
+// Settings: where the lab book lives, and the connections to other tools.
+VIEWS.prefs = async el => {
+  if (POCKET) return window.EveryomePocket.settingsView(el);
+  const nb = await api("/api/notebook"), bl = await api("/api/benchling/status");
+  el.innerHTML = head("✦", "Settings", "General", "Where Everyome keeps your lab book, and its links to other tools.") +
+    `<h2>Lab book folder</h2><div class="card"><p>Entries are plain Markdown files in this folder, one per entry, with every earlier version kept in <code>.history</code>.
+      A synced or shared folder (OneDrive, a lab share) keeps it backed up and lets the lab read it.</p>
+      <div class="pathrow"><input type="text" class="mono" id="nbroot" value="${esc(nb.root)}" aria-label="Lab book folder"><button class="btn primary small" id="nbsave">Use this folder</button></div>
+      <small class="muted">Changing it doesn't move existing entries; move the folder yourself first if you want them to come along.</small></div>
+    <h2>Benchling</h2><div class="card"><p>${bl.signed_in ? `Signed in to <b>${esc(bl.tenant)}.benchling.com</b>.` : bl.configured ? "Set up, not signed in." : "Not set up. Sending to Benchling needs an institutional (paid) Benchling account; with a free account, use <b>Copy for Benchling</b> on any entry or record instead."}</p>
+      <div class="row"><button class="btn small" data-go="benchling">Benchling settings</button></div></div>
+    <h2>Analyses</h2><div class="card"><p>${ST.state.connected ? `Connected to <b>${esc(ST.state.label)}</b>.` : "Not connected to a computer or cluster yet."}</p>
+      <div class="row"><button class="btn small" data-go="connect">Connection</button></div></div>
+    <h2>Phone and iPad</h2><div class="card" id="pocket"><p class="small muted">Loading…</p></div>`;
+  pocketCard($("#pocket", el));
+  $("#nbsave", el).onclick = e => guarded(e.currentTarget, async () => {
+    await api("/api/notebook/root", { method: "POST", body: { path: $("#nbroot", el).value.trim() }, headers: { "x-everyome": "notebook" } });
+    toast("The lab book now lives in that folder.", true);
+  });
+};
+
+// Settings on the computer: let phones and iPads sync (Everyome Pocket, core/pocket.py), add one, or remove one.
+async function pocketCard(box) {
+  const H = { "x-everyome": "pocket" };
+  const draw = st => {
+    box.innerHTML = `<p>Use your lab book, the manuals and the analysis picker on a phone or iPad. It keeps its own copy, so it works anywhere,
+        and syncs with this computer when both are on the same Wi-Fi, straight between the two.</p>
+      <label class="check"><input type="checkbox" id="pkon" ${st.enabled ? "checked" : ""}> Let phones and iPads sync with this computer</label>
+      ${st.enabled ? `${st.error ? `<div class="notice warn small">${esc(st.error)}</div>` : ""}
+        ${st.firewall_blocks ? `<div class="notice warn small"><p><b>This Mac's firewall is blocking phones.</b> To let them in:</p>
+          <ol><li>Open <b>System Settings → Network → Firewall → Options…</b></li>
+          <li>Find <b>python3.12</b> (<code>${esc(st.python)}</code>) and set it to <b>Allow incoming connections</b>. If it isn't listed, add it with <b>+</b>
+            (press ⌘⇧G and paste that path).</li><li>Choose <b>OK</b>, then come back here.</li></ol>
+          <button class="btn small" id="pkrecheck">Check again</button></div>` : ""}
+        <p class="small">Phones open <code>${esc(st.url)}</code>${st.ip_url ? ` (or <code>${esc(st.ip_url)}</code>)` : ""} while Everyome is open here.</p>
+        <div class="row"><button class="btn primary small" id="pkadd">Add a phone or iPad</button></div>
+        ${st.devices.length ? `<table class="small" style="margin-top:12px"><thead><tr><th>Device</th><th>Paired</th><th>Last synced</th><th></th></tr></thead><tbody>${st.devices.map(d =>
+          `<tr><td>${esc(d.name)}</td><td>${esc(d.paired)}</td><td>${esc(d.last_seen || "not yet")}</td><td><button class="btn small" data-pkrm="${esc(d.id)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<p class="small muted">No phones or iPads yet.</p>`}
+        <p class="small muted">Certificate fingerprint (SHA-256), to check on the phone: <code style="word-break:break-all">${esc(st.fingerprint)}</code></p>` : ""}`;
+    $("#pkon", box).onchange = e => guarded(e.target, async () => draw(await api("/api/pocket/enable", { method: "POST", body: { on: e.target.checked }, headers: H })));
+    if ($("#pkadd", box)) $("#pkadd", box).onclick = e => guarded(e.currentTarget, async () => {
+      const r = await api("/api/pocket/setup", { method: "POST", headers: H });
+      await modal("Add a phone or iPad", `${r.firewall_blocks ? `<div class="notice warn small">This Mac's firewall is blocking phones; see the steps in Settings first.</div>` : ""}
+        <p>On the iPhone or iPad, join the same Wi-Fi as this computer, open the <b>Everyome Pocket</b> app (or the <b>Camera</b>) and scan this code.
+          It pairs straight away; nothing to install or trust.</p>
+        <div style="display:flex;justify-content:center;margin:12px 0" class="pkqr">${r.app_qr}</div>
+        <details class="small"><summary>No app? (Android, or a phone browser)</summary>
+          <p>Scan this code with the phone's Camera instead, tap the link, and follow the steps on the phone.</p>
+          <div style="display:flex;justify-content:center;margin:12px 0" class="pkqr">${r.qr}</div>
+          <p>Or in Safari (Android: Chrome) open <code>${esc(r.qr_url.split("?")[0])}</code>, follow the steps, and when Everyome asks, type this code:
+          <b style="font-family:var(--mono,monospace);letter-spacing:.15em">${esc(r.code)}</b></p></details>
+        <p class="small muted">The code works once, for ${r.minutes} minutes. Only someone who can see this screen can use it.</p>`, [{ text: "Done", value: true, primary: true }]);
+      draw(await api("/api/pocket/status"));
+    });
+    if ($("#pkrecheck", box)) $("#pkrecheck", box).onclick = e => guarded(e.currentTarget, async () => draw(await api("/api/pocket/status")));
+    box.onclick = e => { const b = e.target.closest("[data-pkrm]"); if (b && confirm("Remove this device? It keeps its copy of the lab book but can't sync until it is paired again."))
+      guarded(b, async () => draw(await api("/api/pocket/remove", { method: "POST", body: { id: b.dataset.pkrm }, headers: H }))); };
+  };
+  try { draw(await api("/api/pocket/status")); } catch (e) { box.innerHTML = `<div class="notice warn small">${esc(e.message)}</div>`; }
+}
 
 async function suitePage(el, id) {
   const su = ST.suites.suites.find(s => s.id === id), ready = su.tools.filter(t => t.ready), planned = su.tools.filter(t => !t.ready);
@@ -691,7 +812,7 @@ async function suitePage(el, id) {
       : `<div class="notice"><b>Tools for the ${esc(su.name)} suite are being built.</b> Everyome adds analyses one at a time, each with its own manual,
         demo data and guides to reading the results, so nothing arrives half-finished. The tools planned for this suite are listed below.</div>
         <p>In the meantime, the <b>Getting started</b> suite has a small worked example that shows how every Everyome analysis runs.</p>
-        <div class="row" style="margin:14px 0 6px"><button class="btn primary" data-go="suite:tutorial">Try the worked example →</button><button class="btn" data-go="home">Back to all suites</button></div>`) +
+        <div class="row" style="margin:14px 0 6px"><button class="btn primary" data-go="suite:tutorial">Try the worked example →</button><button class="btn" data-go="analysis">Back to all suites</button></div>`) +
     (planned.length ? `<h2>${ready.length ? "Also planned" : "Planned tools"}</h2><div class="card"><ul class="checks">${planned.map(t =>
       `<li><span class="muted">○</span><div>${esc(t.name)} <span class="tag">In progress</span></div></li>`).join("")}</ul></div>` : "");
   wireModuleCards(el);
@@ -886,6 +1007,8 @@ VIEWS.session = async el => {
 VIEWS.record = async el => {
   const run = ST.state.run, m = curModule();
   let r = await api("/api/run/record");
+  // Intent: offer "Send to Benchling" only to people signed in to an institutional Benchling; everyone gets "Copy for Benchling".
+  ST.blSignedIn = (await api("/api/benchling/status").catch(() => ({}))).signed_in;
   const file = n => `/api/run/record/file?name=${encodeURIComponent(n)}`;
   el.innerHTML = head("✎", m.name, "Record and write-up",
     "Everything about this run in one place: a lab-book protocol, a draft methods section to edit, the references, and what you need to repeat it.") +
@@ -897,7 +1020,7 @@ VIEWS.record = async el => {
     if (!r.exists) { $("#body", el).innerHTML = `<div class="empty">Build the record to see the protocol, methods and references.</div>`; return; }
     $("#body", el).innerHTML = `
       <h2>Lab-book protocol</h2><div class="row" style="margin-bottom:10px"><a class="btn small" href="${file("protocol.md")}" download>Download (Markdown)</a><button class="btn small" id="print">Print or save as PDF</button>
-        <a class="btn small" href="${file("record.json")}" download>Full record (JSON)</a></div>
+        <a class="btn small" href="${file("record.json")}" download>Full record (JSON)</a><button class="btn small" id="tonb">Add to lab book</button><button class="btn small" id="tocopy">Copy for Benchling</button>${ST.blSignedIn ? '<button class="btn small" id="tobl">Send to Benchling</button>' : ""}</div>
       <div class="card manual" id="proto">${md(r.protocol || "")}</div>
       <h2>Methods</h2><p class="small">A draft written from the record. Edit it for your paper; your version is saved next to the draft, which is kept.${r.methods_edited ? ' <b>Showing your edited version.</b>' : ""}</p>
       <textarea id="meth" rows="14" style="width:100%;font:15px/1.6 var(--body);padding:12px;background:var(--bone);border:1px solid var(--rule);color:var(--ink)" aria-label="Methods text">${esc(r.methods || "")}</textarea>
@@ -910,6 +1033,9 @@ VIEWS.record = async el => {
 python -m everyome.core.rerun ${esc(r.dir)}/rerun /path/to/new/run/folder --session   # after its jobs finish</pre>
         <p class="small muted">Leave out <code>--submit</code> first to read the job scripts without sending them. The repeat gets its own folder; this run is never changed.</p></div>`;
     $("#print", el).onclick = () => { const w = window.open("", "_blank"); w.document.write(`<!doctype html><title>${esc(run.id)} protocol</title><style>body{font:15px/1.55 Georgia,serif;max-width:900px;margin:30px auto;color:#111}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #bbb;padding:4px 6px;text-align:left;font-size:13px}code{font-size:12px}</style>${$("#proto", el).innerHTML}`); w.document.close(); w.focus(); w.print(); };
+    if ($("#tobl", el)) $("#tobl", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.benchling.sendRecord());
+    $("#tonb", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.notebook.addRun());
+    $("#tocopy", el).onclick = e => guarded(e.currentTarget, () => window.Everyome.notebook.copyForBenchling(r.protocol || ""));
     $("#msave", el).onclick = e => guarded(e.currentTarget, async () => { await api("/api/run/methods", { method: "POST", body: { text: $("#meth", el).value } }); r = await api("/api/run/record"); draw(); toast("Your methods text is saved.", true); });
     $("#mreset", el).onclick = e => guarded(e.currentTarget, async () => { r = await api("/api/run/methods/reset", { method: "POST" }); draw(); toast("Back to the generated draft.", true); });
     $("#mcopy", el).onclick = () => navigator.clipboard.writeText($("#meth", el).value).then(() => toast("Copied.", true));
@@ -926,7 +1052,7 @@ VIEWS.manual = async (el, mid) => {
   el.innerHTML = head("?", "Learn", m.name + " manual", "") +
     (m.playground ? `<div class="notice">See what each setting does on a toy dataset in the <button class="btn small" data-go="playground:${esc(m.id)}">Playground →</button></div>` : "") +
     `<div class="card manual">${md(r.markdown)}</div>` +
-    (mid ? `<div class="row" style="margin-top:18px"><button class="btn" data-go="modules">← Back to analyses</button></div>` : "");
+    (mid ? `<div class="row" style="margin-top:18px"><button class="btn" data-go="${POCKET ? "analysis" : "modules"}">← Back to analyses</button></div>` : "");
 };
 
 // A module's playground: its own scripts (listed in the manifest, loaded in order) run a toy analysis in the browser.
@@ -951,7 +1077,7 @@ VIEWS.playground = async (el, mid) => {
     `<h2>Things to try</h2>${P.presetsHtml()}<div id="pg-root"></div>` +
     (pg.caveats?.length ? `<h2>What is simplified</h2><ul>${pg.caveats.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : "") +
     (pg.credit ? `<p class="small muted" style="margin-top:18px">${esc(pg.credit)}</p>` : "") +
-    `<div class="row" style="margin-top:18px">${m.has_manual ? `<button class="btn" data-go="manual:${esc(m.id)}">Read the manual</button>` : ""}<button class="btn" data-go="modules">← Back to analyses</button></div>`;
+    `<div class="row" style="margin-top:18px">${m.has_manual ? `<button class="btn" data-go="manual:${esc(m.id)}">Read the manual</button>` : ""}<button class="btn" data-go="${POCKET ? "analysis" : "modules"}">← Back to analyses</button></div>`;
   el.addEventListener("click", e => { const b = e.target.closest("[data-preset]"); if (b) P.applyPreset(+b.dataset.preset); });
   P.mount($("#pg-root", el));
 };
@@ -974,7 +1100,7 @@ function applyTheme(rerender = true) {
     rule: v.rule, card: v.card, parch: v.parch, ok: v.ok });
   PALETTE = v.palette.slice();
   $("#tdots").innerHTML = t.swatches.map(c => `<i style="background:${c}"></i>`).join("");
-  $("#brand-mark").innerHTML = ringsMark(v.goldlt, v.topink);            // on the dark top bar
+  $("#brand-mark").innerHTML = ringsMark(v.gold, v.ox);                 // pink to green (the theme's pair) on the light top bar
   themeButton(t);
   localStorage.setItem("everyome-vars", JSON.stringify({ vars, mode }));
   if (rerender && ST.page) go(ST.page);
@@ -1035,11 +1161,20 @@ async function initThemes() {
 // ------------------------------------------------------------------ quit
 // Intent: started from the icon there is no terminal to press Ctrl+C in, so the app can stop itself.
 $("#quit").onclick = async () => {
+  // Intent: work not yet saved (the lab book editor) is offered a save first, so quitting never loses it silently.
+  const pending = window.Everyome.unsaved?.();
   const ok = await modal("Quit Everyome",
-    `<p>This stops Everyome on this computer. Your projects are saved, and jobs already submitted to a cluster keep running.
+    (pending ? `<div class="notice warn"><p><b>You have changes that aren't saved</b> in ${esc(pending.what)}. Quitting without saving loses them.</p></div>` : "") +
+    `<p>This stops Everyome on this computer. Your projects and lab book are saved, and jobs already submitted to a cluster keep running.
       A live session stops itself after an hour with no activity.</p><p>To start Everyome again, open its icon.</p>`,
-    [{ text: "Cancel", value: false }, { text: "Quit Everyome", value: true, primary: true }]);
+    pending ? [{ text: "Cancel", value: false }, { text: "Quit without saving", value: "discard" }, { text: "Save and quit", value: "save", primary: true }]
+      : [{ text: "Cancel", value: false }, { text: "Quit Everyome", value: true, primary: true }]);
   if (!ok) return;
+  if (ok === "save") {
+    try { await pending.save(); }
+    catch (e) { toast(`Not saved, so Everyome is still running: ${e.message}`); return; }
+  }
+  if (ok === "discard") pending.discard();
   try { await api("/api/quit", { method: "POST", headers: { "x-everyome": "quit" } }); }
   catch (e) { toast(e.message); return; }
   document.body.innerHTML = `<main class="stopped"><h1>Everyome has stopped</h1>
