@@ -49,7 +49,7 @@ molbio = ["primer3-py", "biopython", "numpy", "pandas<4", "scipy", "openpyxl"]
 # Intent: read coverage from BAM files in the genome viewer (bigWig and bedGraph need nothing extra).
 genome = ["pysam>=0.22"]
 # Intent: the nf-core pipelines Everyome installs on clusters; always the same version as Everyome (docs/RELEASING.md).
-pipelines = ["everyome-pipelines==0.1.0a8"]
+pipelines = ["everyome-pipelines==0.1.0a9"]
 all = ["everyome[singlecell,atac,hic,rna,molbio,genome,pipelines]"]
 # Intent: everything for developing and testing from a checkout. It leaves out the pipelines package, which the
 # tests don't need and which can't be installed before its version is on PyPI.
