@@ -231,7 +231,10 @@ def firewall_blocks() -> bool:
 
 
 def _openssl(*args: str):
-    r = subprocess.run(["openssl", *args], capture_output=True, text=True, timeout=60)
+    # Intent: never wait for typed input (a bad argument would otherwise hang until the timeout), and stop Git for
+    # Windows' openssl from rewriting arguments that start with "/" (the -subj names) as file paths.
+    env = {**os.environ, "MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"}
+    r = subprocess.run(["openssl", *args], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
     if r.returncode:
         raise RuntimeError("openssl: " + (r.stderr.strip().splitlines() or ["failed"])[-1])
 
