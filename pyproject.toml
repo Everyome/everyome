@@ -46,8 +46,9 @@ hic = ["numpy", "h5py"]
 deconvolution = ["everyome[singlecell]", "cell2location==0.1.5"]
 # Intent: what the molecular biology tools need (they run on this computer); qPCR reads plate exports with pandas.
 molbio = ["primer3-py", "biopython", "numpy", "pandas<4", "scipy", "openpyxl"]
-# Intent: read coverage from BAM files in the genome viewer (bigWig and bedGraph need nothing extra).
-genome = ["pysam>=0.22"]
+# Intent: read coverage from BAM files in the genome viewer (bigWig and bedGraph need nothing extra). pysam has no
+# Windows build, so on Windows the viewer says BAM needs it and suggests bigWig or bedGraph instead.
+genome = ["pysam>=0.22; sys_platform != 'win32'"]
 # Intent: the nf-core pipelines Everyome installs on clusters; always the same version as Everyome (docs/RELEASING.md).
 pipelines = ["everyome-pipelines==0.1.0a9"]
 all = ["everyome[singlecell,atac,hic,rna,molbio,genome,pipelines]"]
