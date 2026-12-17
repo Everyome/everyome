@@ -115,8 +115,10 @@ jobs:
       - name: Uninstall removes the app's folder
         run: |
           & "$env:LOCALAPPDATA\Programs\Everyome\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
-          Start-Sleep 10
+          # Intent: the uninstaller hands over to a copy of itself and returns at once; deleting Python takes a while.
+          foreach ($i in 1..60) { if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Everyome\env")) { break }; Start-Sleep 5 }
           if (Test-Path "$env:LOCALAPPDATA\Programs\Everyome\env") { "env folder left behind"; exit 1 }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Everyome.lnk")) { "Start menu icon removed" }
       - uses: actions/upload-artifact@v7
         with:
           name: Everyome-Setup.exe
