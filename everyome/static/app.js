@@ -68,11 +68,12 @@ async function openRun() {
 }
 const runDone = () => !!ST.state?.run?.done || (ST.state?.run && !hasBatch(curModule()));
 
-// Intent: Everyome has four areas; the top bar switches between them and the sidebar shows only the current one.
-const AREAS = [["home", "Home"], ["notebook", "Lab book"], ["analysis", "Analysis"], ["prefs", "Settings"]];
+// Intent: Everyome has a home page and four areas, chosen with big buttons on the home page; the logo (top left) is
+// the way back home, and the sidebar shows only the current area.
 function areaOf(id) {
   if (id === "home") return "home";
   if (id === "notebook") return "notebook";
+  if (id === "tools" || id.startsWith("tool:")) return "tools";
   if (["prefs", "benchling"].includes(id)) return "prefs";
   return "analysis";
 }
@@ -110,17 +111,20 @@ function pages() {
 function renderSide() {
   const area = areaOf(ST.page);
   document.body.dataset.area = area;
-  $$("#areas button").forEach(b => b.setAttribute("aria-current", b.dataset.go === area ? "page" : "false"));
   if (area === "home") { $("#side").innerHTML = ""; return; }
   if (SIDES[area]) { SIDES[area]($("#side")); return; }
-  $("#side").innerHTML = pages().map(g => `<div class="grp"><span class="medal" aria-hidden="true">${g.medal}</span><span class="label">${esc(g.group)}</span></div>
+  // Intent: what is connected, open and running is shown where it matters, at the top of the Analysis sidebar.
+  const status = area === "analysis" && !POCKET ? `<div class="status" aria-label="Status"><span class="pill" id="pill-conn"><i></i><span></span></span>
+    <span class="pill" id="pill-proj"><i></i><span></span></span><span class="pill" id="pill-sess"><i></i><span></span></span></div>` : "";
+  $("#side").innerHTML = status + pages().map(g => `<div class="grp"><span class="medal" aria-hidden="true">${g.medal}</span><span class="label">${esc(g.group)}</span></div>
     <ol>${g.items.map(p => `<li><button data-page="${p.id}" ${p.ok ? "" : "disabled"} ${ST.page === p.id ? 'aria-current="page"' : ""}>
       ${esc(p.title)}${p.done ? '<span class="tick" aria-label="done">✓</span>' : ""}</button></li>`).join("")}</ol>`).join("") +
     `<p class="credit">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
+  renderPills();
 }
 function renderPills() {
   const s = ST.state || {};
-  const set = (id, on, txt, busy) => { const el = $(id); el.className = "pill" + (on ? " on" : "") + (busy ? " busy" : ""); el.lastElementChild.textContent = txt; };
+  const set = (id, on, txt, busy) => { const el = $(id); if (!el) return; el.className = "pill" + (on ? " on" : "") + (busy ? " busy" : ""); el.lastElementChild.textContent = txt; };
   set("#pill-conn", s.connected, s.connected ? s.label : "Not connected");
   set("#pill-proj", !!s.project, s.project ? s.project.name : "No project");
   set("#pill-sess", ST.sess === "READY", ST.sess === "READY" ? "Session ready" : ST.sess && ST.sess !== "NONE" ? "Session " + ST.sess.toLowerCase() : "No session",
@@ -497,6 +501,7 @@ window.Everyome = {
   call: (method, body = {}) => api("/api/s/call/" + method, { method: "POST", body }),
   status: () => api("/api/s/status"),
   state: () => ST.state,
+  quit: () => quitApp(),
   // Save a small file (for example, a barcode sheet) into the run folder; returns {path, name}.
   upload: async file => { const f = new FormData(); f.append("file", file);
     const r = await fetch("/api/run/upload", { method: "POST", body: f }), d = await r.json(); if (!r.ok) throw new Error(d.detail || "Upload failed."); return d; },
@@ -721,32 +726,51 @@ VIEWS.analysis = async el => {
   if (A.data.length || A.aims.length) await show();
 };
 
-// Home: the four areas as big choices, and the latest lab book entries.
+// Home: the areas as big buttons, nothing else to read first; the latest lab book entries underneath.
 VIEWS.home = async el => {
-  const card = (go_, label, title, text) => `<button class="choice areabox" data-go="${go_}"><div class="label">${label}</div><h3>${title}</h3><p>${text}</p></button>`;
-  el.innerHTML = `<div class="hero"><svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">${ringsMark(COL.gold, COL.ox)}</svg><div class="label">Welcome to Everyome</div><h1>Every -ome,<br><span class="em">for everyone.</span></h1>
-      <p class="lede">A free, open lab book and omics analysis platform for biologists. Keep your notes, protocols and results in one place,
-      and analyse your data without writing code.</p></div>
-    <div class="grid g3">
-      ${card("notebook", "Write it down", "Lab book", "Your notebook: projects and folders of dated entries, protocols and results. Every analysis can add its record here, and so can AI assistants such as Claude.")}
-      ${POCKET ? card("analysis", "Learn", "Find an analysis", "Find the right analysis for your data, read the manuals and try the playgrounds. Analyses run in Everyome on your computer.")
-        : card("analysis", "Analyse", "Analysis", "Choose an analysis, point it at your data, and Everyome runs it on this computer or your cluster, explains the results and records what was done.")}
-      ${POCKET ? card("prefs", "Keep in step", "Sync", "Pair this device with Everyome on your computer, so your lab book goes both ways.")
-        : card("prefs", "Set up", "Settings", "Where your lab book is kept, links to other tools such as Benchling, and your phone or iPad.")}
+  const tile = (go_, icon, title, text) => `<button class="choice areabox" data-go="${go_}"><span class="areaicon" aria-hidden="true">${icon}</span><h3>${title}</h3><p>${text}</p></button>`;
+  el.innerHTML = `<div class="hero"><h1>Every -ome,<br><span class="em">for everyone.</span></h1></div>
+    <div class="areas-grid">
+      ${tile("notebook", "✎", "Lab book", "Entries, protocols and daily logs")}
+      ${POCKET ? tile("analysis", "◎", "Analyses", "Find the right one, read the manuals, try the playgrounds")
+        : tile("analysis", "◎", "Analysis", "Run an analysis on this computer or your cluster")}
+      ${tile("tools", "⚗", "Bench tools", "Molarity, dilution and buffer recipes")}
+      ${tile("prefs", "⚙", "Settings", POCKET ? "Sync with your computer, and colours" : "Lab book folder, Benchling, phone and iPad, colours")}
     </div>
     <h2>Recent lab book entries</h2><div id="recent"><p class="small muted">Loading…</p></div>
-    <p class="small muted" style="margin-top:28px">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
+    <div class="homefoot"><p class="small muted">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>
+      ${POCKET ? "" : `<button type="button" class="btn small" id="quit" title="Stop Everyome on this computer">Quit Everyome</button>`}</div>`;
   try {
-    const r = (await api("/api/notebook/entries")).entries.slice(0, 6);
-    $("#recent", el).innerHTML = r.length ? `<div class="grid g3">${r.map(e => `<button class="choice" data-nbopen="${esc(e.path)}"><div class="label">${esc(e.date)} · ${esc(e.path.split("/")[0])}</div>
-        <h3>${esc(e.title)}</h3><p class="small">${esc(e.preview)}</p></button>`).join("")}</div>`
+    const r = (await api("/api/notebook/entries")).entries.slice(0, 4);
+    $("#recent", el).innerHTML = r.length ? `<div class="nblist">${r.map(e => `<button class="nbitem" data-nbopen="${esc(e.path)}"><span class="nbdate mono">${esc(e.date)}</span>
+        <span class="nbmain"><b>${esc(e.title)}</b><span class="small muted nbprev">${esc(e.path.split("/").slice(0, -1).join(" › "))}</span></span><span></span></button>`).join("")}</div>`
       : `<div class="empty">No entries yet. <button class="btn small" data-go="notebook">Open the lab book</button></div>`;
   } catch (e) { $("#recent", el).innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
 };
 
+// Colours: the theme menu and light or dark, on the Settings page (computer and Pocket).
+const appearanceHtml = () => `<h2>Colours</h2><div class="card"><div class="style-picker">
+    <span class="tdots" id="tdots" aria-hidden="true"></span><span class="label" id="theme-label">Style</span>
+    <div class="theme-pick"><button type="button" id="theme-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="theme-label theme-btn"></button>
+      <div id="theme-list" role="listbox" tabindex="-1" aria-labelledby="theme-label" hidden></div></div>
+    <select id="mode-select" aria-label="Light or dark"><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select>
+  </div><p class="small muted" style="margin:10px 0 0">Creation is the house style. Every style keeps the same layout; only the colours change.</p></div>`;
+function wireAppearance() {
+  if (!$("#theme-btn")) return;
+  themeMenu();
+  const t = THEME.list.find(x => x.id === THEME.id);
+  if (t) { themeButton(t); $("#tdots").innerHTML = t.swatches.map(c => `<i style="background:${c}"></i>`).join(""); }
+  $("#mode-select").value = THEME.mode;
+  $("#mode-select").onchange = e => { THEME.mode = e.target.value; localStorage.setItem("everyome-mode", THEME.mode); applyTheme(); };
+}
+
 // Settings: where the lab book lives, and the connections to other tools.
 VIEWS.prefs = async el => {
-  if (POCKET) return window.EveryomePocket.settingsView(el);
+  if (POCKET) {
+    el.innerHTML = `<div id="pkset"></div>${appearanceHtml()}`;
+    wireAppearance();
+    return window.EveryomePocket.settingsView($("#pkset", el));
+  }
   const nb = await api("/api/notebook"), bl = await api("/api/benchling/status");
   el.innerHTML = head("✦", "Settings", "General", "Where Everyome keeps your lab book, and its links to other tools.") +
     `<h2>Lab book folder</h2><div class="card"><p>Entries are plain Markdown files in this folder, one per entry, with every earlier version kept in <code>.history</code>.
@@ -757,7 +781,11 @@ VIEWS.prefs = async el => {
       <div class="row"><button class="btn small" data-go="benchling">Benchling settings</button></div></div>
     <h2>Analyses</h2><div class="card"><p>${ST.state.connected ? `Connected to <b>${esc(ST.state.label)}</b>.` : "Not connected to a computer or cluster yet."}</p>
       <div class="row"><button class="btn small" data-go="connect">Connection</button></div></div>
-    <h2>Phone and iPad</h2><div class="card" id="pocket"><p class="small muted">Loading…</p></div>`;
+    <h2>Phone and iPad</h2><div class="card" id="pocket"><p class="small muted">Loading…</p></div>
+    ${appearanceHtml()}
+    <h2>Stop Everyome</h2><div class="card"><p>Quit stops Everyome on this computer. Your projects and lab book are saved.</p>
+      <div class="row"><button type="button" class="btn small" id="quit">Quit Everyome</button></div></div>`;
+  wireAppearance();
   pocketCard($("#pocket", el));
   $("#nbsave", el).onclick = e => guarded(e.currentTarget, async () => {
     await api("/api/notebook/root", { method: "POST", body: { path: $("#nbroot", el).value.trim() }, headers: { "x-everyome": "notebook" } });
@@ -1099,9 +1127,9 @@ function applyTheme(rerender = true) {
   Object.assign(COL, { gold: v.gold, golddk: v.golddk, goldlt: v.goldlt, ox: v.ox, wine: v.wine, plum: v.plum, ink: v.ink, muted: v.muted,
     rule: v.rule, card: v.card, parch: v.parch, ok: v.ok });
   PALETTE = v.palette.slice();
-  $("#tdots").innerHTML = t.swatches.map(c => `<i style="background:${c}"></i>`).join("");
-  $("#brand-mark").innerHTML = ringsMark(v.gold, v.ox);                 // pink to green (the theme's pair) on the light top bar
-  themeButton(t);
+  if ($("#tdots")) $("#tdots").innerHTML = t.swatches.map(c => `<i style="background:${c}"></i>`).join("");
+  $("#brand-mark").innerHTML = ringsMark(v.gold, v.ox);                 // pink to green (the theme's pair)
+  if ($("#theme-btn")) themeButton(t);
   localStorage.setItem("everyome-vars", JSON.stringify({ vars, mode }));
   if (rerender && ST.page) go(ST.page);
 }
@@ -1145,22 +1173,20 @@ function themeMenu() {
       const hit = all.find(o => THEME.list.find(t => t.id === o.dataset.id).name.toLowerCase().startsWith(typed)); if (hit) active(hit);
     }
   };
-  document.addEventListener("mousedown", e => { if (!list.hidden && !e.target.closest(".theme-pick")) close(false); });
 }
+// Intent: one listener for the page's life; the menu is drawn afresh with the Settings page.
+document.addEventListener("mousedown", e => { const list = $("#theme-list"); if (list && !list.hidden && !e.target.closest(".theme-pick")) { list.hidden = true; $("#theme-btn")?.setAttribute("aria-expanded", "false"); } });
 async function initThemes() {
   try { const d = await (await fetch("themes.json")).json(); THEME.list = d.themes; THEME.groups = d.groups; }
   catch { return; }
   if (!THEME.list.some(t => t.id === THEME.id)) THEME.id = DEFAULT_THEME;
-  $("#mode-select").value = THEME.mode;
-  themeMenu();
-  $("#mode-select").onchange = e => { THEME.mode = e.target.value; localStorage.setItem("everyome-mode", THEME.mode); applyTheme(); };
   darkQuery.addEventListener("change", () => { if (THEME.mode === "system") applyTheme(); });
   applyTheme(false);
 }
 
 // ------------------------------------------------------------------ quit
 // Intent: started from the icon there is no terminal to press Ctrl+C in, so the app can stop itself.
-$("#quit").onclick = async () => {
+async function quitApp() {
   // Intent: work not yet saved (the lab book editor) is offered a save first, so quitting never loses it silently.
   const pending = window.Everyome.unsaved?.();
   const ok = await modal("Quit Everyome",
@@ -1179,7 +1205,9 @@ $("#quit").onclick = async () => {
   catch (e) { toast(e.message); return; }
   document.body.innerHTML = `<main class="stopped"><h1>Everyome has stopped</h1>
     <p>You can close this tab. To start Everyome again, open its icon.</p></main>`;
-};
+}
+// Intent: Quit is on the Home and Settings pages; Everyome.quit() asks the same way from anywhere (tests, menus).
+document.addEventListener("click", e => { if (e.target.closest("#quit")) quitApp(); });
 
 // ------------------------------------------------------------------ start
 (async () => {

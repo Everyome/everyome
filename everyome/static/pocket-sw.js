@@ -3,8 +3,8 @@
    the background when it can be reached, so the app is never kept waiting by a computer that's out of range.
    The lab book itself is in IndexedDB (pocket.js); the sync API (/api/sync/...) always goes to the network. */
 "use strict";
-const CACHE = "everyome-pocket-v1";
-const CORE = ["/", "/pocket.js", "/app.js", "/notebook.js", "/app.css", "/fonts/fonts.css", "/themes.json", "/favicon.svg",
+const CACHE = "everyome-pocket-v2";
+const CORE = ["/", "/pocket.js", "/app.js", "/notebook.js", "/tools.js", "/app.css", "/fonts/fonts.css", "/themes.json", "/favicon.svg",
   "/pocket.webmanifest", "/apple-touch-icon.png", "/pocket-icon-192.png", "/api/pocket/catalogue"];
 
 self.addEventListener("install", e => {

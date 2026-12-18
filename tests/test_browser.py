@@ -85,10 +85,16 @@ def title(pg):
     return pg.locator("#page h1").inner_text()
 
 
+AREAS = {"Home": "home", "Lab book": "notebook", "Analysis": "analysis", "Bench tools": "tools", "Settings": "prefs"}
+
+
 def area(pg, label):
-    """Switch area with the top bar (Home, Lab book, Analysis, Settings) and wait for its page."""
-    pg.locator("#areas button").filter(has_text=label).click()
-    pg.locator("#areas button[aria-current=page]").filter(has_text=label).wait_for()
+    """Go to an area as a person does: the logo (top left) goes home, then one of the home page's big buttons."""
+    pg.locator(".topbar .brand").click()
+    pg.wait_for_selector("body[data-area=home] .areabox")
+    if label != "Home":
+        pg.locator(f".areabox[data-go='{AREAS[label]}']").click()
+    pg.wait_for_selector(f"body[data-area={AREAS[label]}]")
     pg.wait_for_selector("#page h1")
 
 
@@ -126,7 +132,7 @@ def test_every_module_page_opens_without_errors(page):
             page.wait_for_timeout(300)  # Intent: let the playground's first toy analysis run.
     for label in ("Overview", "Connect", "Project", SETTINGS):
         side(page, label)
-    for label in ("Home", "Lab book", "Settings", "Analysis"):
+    for label in ("Home", "Lab book", "Bench tools", "Settings", "Analysis"):
         area(page, label)
     page.wait_for_timeout(300)
     assert page.errors == []
@@ -251,7 +257,7 @@ def test_lab_book_project_entry_and_history(page):
     page.keyboard.press("End")
     page.keyboard.type(" more")
     # Quit with unsaved changes warns and offers to save first (Cancel here keeps the app running for the test).
-    page.locator("#quit").click()
+    page.evaluate("() => { window.Everyome.quit(); }")
     page.wait_for_selector(".modal button:has-text('Save and quit')")
     assert "changes that aren't saved" in page.locator(".modal").inner_text()
     page.locator(".modal button", has_text="Cancel").click()
@@ -294,6 +300,59 @@ def test_lab_book_project_entry_and_history(page):
     area(page, "Home")
     page.locator("[data-nbopen]").first.click()
     page.wait_for_selector("#nbedit")
+    assert page.errors == []
+
+
+def test_running_a_protocol(page):
+    """Run this protocol: tick steps, fill in a blank and a table cell, add a note, leave and come back (the run is
+    kept on the device), then save it as a dated entry linked to the protocol, which itself is unchanged."""
+    proj = f"Run test {uuid.uuid4().hex[:6]}"
+    hdr = {"x-everyome": "notebook"}
+    assert page.request.post("/api/notebook/folder", data={"parent": "", "name": proj}, headers=hdr).ok
+    body = ("<table><thead><tr><th>Reagent</th><th>Lot</th></tr></thead><tbody><tr><td>Master mix</td><td></td></tr></tbody></table>"
+            "<ol><li>Template at ____ ng/µL</li><li>Cycle</li></ol><ul class=\"nb-check\"><li data-checked=\"false\">Gel booked</li></ul>")
+    r = page.request.post("/api/notebook/entry", data={"folder": proj, "type": "protocol", "title": "Founders PCR", "html": body, "tags": []}, headers=hdr)
+    assert r.ok, r.text()
+    proto = r.json()["path"]
+    area(page, "Lab book")
+    page.locator("#side [data-folder]", has_text=proj).click()
+    page.locator("[data-entry]", has_text="Founders PCR").click()
+    page.locator("#nbrun").click()
+    page.wait_for_selector("#runsheet li.nb-step")
+    page.locator("#runsheet li.nb-step").first.click(position={"x": 8, "y": 10})
+    page.locator("#runsheet ul.nb-check li").click(position={"x": 8, "y": 10})
+    page.locator("#runsheet input.nbblank").fill("42")
+    page.locator("#runsheet td[contenteditable]").nth(1).fill("L2026-11")
+    page.locator("#runnotes").fill("Annealed at 60.")
+    assert page.locator("#runprog").inner_text() == "2 of 3 steps ticked"
+    page.locator("#runleave").click()
+    page.locator("#nbrun", has_text="Carry on with the run").click()
+    page.wait_for_selector("#runsheet")
+    assert page.locator("#runsheet input.nbblank").input_value() == "42"
+    page.locator("#runsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'Founders PCR (run)'")
+    text = page.locator("#nbsheet").inner_text()
+    assert "Steps ticked: 2 of 3" in text and "Step 2: Cycle" in text and "Annealed at 60." in text and "L2026-11" in text
+    assert page.locator("#nbsheet .nb-filled", has_text="42").count() == 1
+    assert page.locator("button.tag", has_text="Protocol: Founders PCR").count() == 1
+    original = page.request.get("/api/notebook/entry", params={"path": proto}).json()
+    assert original["version"] == 1 and "____" in original["html"] and [u["title"] for u in original["used_in"]] == ["Founders PCR (run)"]
+    assert page.errors == []
+
+
+def test_bench_tools(page):
+    """Each calculator and the recipes open and give the expected answer for their starting values."""
+    area(page, "Bench tools")
+    expect = {"Molarity": "5.844 g", "Dilution": "100 µL", "Serial dilution": "11.11 µL", "Buffer from stocks": "47.9 mL",
+              "DNA and RNA": "64.72 nM", "Percent solutions": "1 g"}
+    for title, want in expect.items():
+        page.locator("#side button", has_text=title).first.click()
+        page.wait_for_function("t => document.querySelector('#page h1')?.textContent === t", arg=title)
+        assert want in page.locator("#calcout").inner_text(), title
+    page.locator("#side button", has_text="Buffer recipes").click()
+    page.locator("[data-r=tbe]").click()
+    page.locator("#rstr").select_option("1")
+    assert "10.8 g" in page.locator("#ritems").inner_text()  # 1 L of 1X TBE: a tenth of the 10X Tris
     assert page.errors == []
 
 

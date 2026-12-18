@@ -27,8 +27,7 @@ nav a:hover{color:var(--accT)}
 nav .gh{border:1px solid var(--ink);padding:6px 12px}
 
 .hero{padding:88px 0 72px;border-bottom:1px solid var(--rule)}
-.hero .copy{grid-column:1/7;align-self:center}
-.hero .viz{grid-column:8/13;border:1px solid var(--rule);background:var(--card);position:relative}
+.hero .copy{grid-column:1/10;align-self:center}
 h1{font:500 72px/1 var(--sans);letter-spacing:-.035em;margin:20px 0 28px}
 h1 span{color:var(--accT)}
 .lede{font-size:19px;color:var(--ink2);max-width:30em;margin:0 0 34px}
@@ -40,10 +39,6 @@ h1 span{color:var(--accT)}
 .tag{margin-top:26px;display:flex;gap:18px;flex-wrap:wrap}
 .tag span{display:flex;align-items:center;gap:7px}
 .tag span::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--c)}
-.viz svg{display:block;width:100%;height:auto}
-.viz .lbl{font:500 11px var(--mono);fill:var(--ink)}
-.viz .axis{position:absolute;font:10px var(--mono);color:var(--muted)}
-.viz .ax1{left:12px;bottom:8px}.viz .ax2{left:-18px;top:50%;transform:rotate(-90deg)}.viz .hd{left:12px;top:10px;color:var(--ink)}
 
 .specs{border-bottom:1px solid var(--rule)}
 .specs > div{grid-column:span 3;padding:28px 24px 32px 0;border-right:1px solid var(--rule)}
@@ -90,9 +85,8 @@ footer a:hover{color:var(--accT)}
 
 @media (max-width:900px){
   .wrap{padding:0 20px}
-  .grid > *,.hero .copy,.hero .viz,.blk .side,.blk .main{grid-column:1/-1 !important}
-  .hero{padding:48px 0}.hero .viz{margin-top:36px}
-  h1{font-size:48px}
+  .grid > *,.hero .copy,.blk .side,.blk .main{grid-column:1/-1 !important}
+  .hero{padding:48px 0}  h1{font-size:48px}
   header{height:auto;padding:14px 0;flex-wrap:wrap;gap:10px}nav{gap:16px;flex-wrap:wrap}
   .specs > div{grid-column:span 6 !important;padding-left:0 !important;border-right:none;border-bottom:1px solid var(--rule)}
   .blk{padding:48px 0}.blk .main{margin-top:24px}

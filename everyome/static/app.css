@@ -594,3 +594,89 @@ svg .axb{font:500 12px var(--body)}
 .hero-mark{width:64px;height:64px}
 @media (max-width:820px){.hero h1{font-size:36px}}
 .hero h1 .em{color:var(--golddk)}
+
+/* ==== Logo-only shell, big home buttons, bench tools, lab book that scales (Dec 2026) ====
+   Intent: no top bar; the logo (top left) is the way home, and the home page's big buttons choose an area. */
+.topbar{background:transparent;border-bottom:0;height:auto;min-height:0;padding:14px 24px 8px;gap:10px}
+@media (min-width:821px){body.pocket .topbar{min-height:0;padding-top:calc(14px + env(safe-area-inset-top))}}
+.brand{font-size:19px;gap:10px;padding:4px 6px 4px 0}
+.brand-mark{width:28px;height:28px}
+.brand:hover .brand-word,.brand:focus-visible .brand-word{text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:5px}
+nav.side{border-top:1px solid var(--rule)}
+main{border-top:1px solid var(--rule)}
+body[data-area="home"] main{border-top:0}
+/* the run status (connection, project, session) at the top of the Analysis sidebar */
+.side .status{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0 6px 20px}
+.side .status .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* home: four big buttons */
+body[data-area="home"] .page{max-width:1100px;margin:0 auto}
+.hero h1{margin-bottom:0}
+.areas-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:30px 0 44px}
+.choice.areabox{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:clamp(140px,24vh,230px);padding:24px 26px;border:1px solid var(--rule)}
+.choice.areabox:hover,.choice.areabox:focus-visible{border-color:var(--ink);background:var(--card);box-shadow:inset 0 -3px 0 var(--gold)}
+.areaicon{margin-bottom:auto;font:400 30px/1 var(--display);color:var(--golddk)}
+.choice.areabox h3{font:500 clamp(24px,2.6vw,34px)/1.1 var(--display);letter-spacing:-.02em;margin:0}
+.choice.areabox p{font-size:15px}
+.homefoot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:34px;padding-top:12px;border-top:1px solid var(--rule)}
+@media (max-width:520px){.areas-grid{grid-template-columns:1fr}.choice.areabox{min-height:110px;padding:18px 20px}}
+/* colours on the Settings page */
+.style-picker{flex-wrap:wrap}
+#theme-list{left:0;right:auto;max-width:92vw}
+
+/* lab book: the page grows and shrinks with the window, and words in tables are never split */
+body[data-area="notebook"] .page{max-width:1500px}
+.nbsheet,.nbedit{max-width:none}
+.nbsheet{padding:clamp(18px,3.2vw,52px) clamp(16px,4vw,64px)}
+.nbedit .nbsheet{padding:clamp(16px,3vw,48px) clamp(14px,3.6vw,60px)}
+.nbdoc{font-size:clamp(15px,calc(11.5px + .4vw),19px);overflow-wrap:break-word}
+.nbdoc h1{font-size:1.85em}.nbdoc h2{font-size:1.4em}.nbdoc h3{font-size:1.08em}
+.nbdoc table{width:100%;font-size:.94em}
+.nbdoc td,.nbdoc th{overflow-wrap:normal;word-break:normal;hyphens:manual;min-width:4ch}
+.nbdoc th{font-weight:600;font-size:1em;line-height:1.4;font-family:inherit;letter-spacing:0;text-transform:none;color:inherit;border:1px solid #BFB5A3}
+.nbdoc table.nb-plate-grid{width:auto;font-size:inherit}
+.nbtablewrap{overflow-x:auto;max-width:100%;margin:10px 0}
+.nbtablewrap>table{margin:0}
+.nbedit .nbsheet{overflow-x:auto}
+
+/* bench tools */
+body[data-area="tools"] .page{max-width:1100px}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px 16px;align-items:end}
+.calc .field{margin:0}
+.calc .qty{display:flex}
+.calc .qty input{flex:1;min-width:0}
+.calc .qty select{width:auto;flex:none;border-left:0}
+.calc .solve{outline:2px solid var(--gold);outline-offset:-1px;background:var(--parch)}
+.calcout{margin-top:16px;padding:14px 18px;border-left:3px solid var(--gold);background:var(--parch);font-size:17px}
+.calcout b{font:500 22px var(--display);letter-spacing:-.01em}
+.calcout.bad{border-left-color:var(--ox)}
+.seg-solve{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.recipe td.amt{font:500 15px var(--mono);white-space:nowrap;text-align:right}
+.recipe td{vertical-align:top}
+.stocks td input,.stocks td select{width:100%;min-width:70px}
+.stocks td.out{font:500 15px var(--mono);white-space:nowrap}
+
+/* running a protocol: big tick boxes, boxes to fill in, notes */
+.nbrun ul.nb-check>li,.nbrun ol>li.nb-step{cursor:pointer;padding-top:6px;padding-bottom:6px}
+.nbrun ul.nb-check>li::before{width:22px;height:22px;top:.35em}
+.nbrun ul.nb-check>li{padding-left:36px}
+.nbrun ul.nb-check>li[data-checked=true]::before{font-size:15px;line-height:22px}
+.nbdoc ol>li.nb-step{position:relative;list-style:none;padding-left:36px;margin-left:-22px}
+.nbdoc ol>li.nb-step::before{content:attr(data-n);position:absolute;left:0;top:.35em;width:22px;height:22px;border:1.5px solid var(--muted);background:#fff;font:600 12px/20px var(--label);text-align:center;color:var(--muted)}
+.nbdoc ol>li.nb-step[data-checked=true]{color:var(--muted)}
+.nbdoc ol>li.nb-step[data-checked=true]::before{content:"✓";background:var(--ok);border-color:var(--ok);color:#fff;font-size:15px}
+.nbrun li[data-checked=true]{text-decoration:none}
+.nbdoc .nb-time{font:500 .78em var(--mono);color:var(--ok);margin-left:8px;white-space:nowrap}
+.nbrun input.nbblank{width:9ch;font:inherit;padding:1px 6px;border:0;border-bottom:1.5px solid var(--golddk);background:#FFFBEA}
+.nbrun td[contenteditable]{background:#FFFDF3;cursor:text}
+.nbrun td[contenteditable]:focus{outline:2px solid var(--gold);outline-offset:-2px}
+.nbdoc .nb-filled{border-bottom:1px solid var(--golddk);padding:0 3px;background:#FFFBEA}
+.runbar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding:10px 0;background:var(--bone);border-top:1px solid var(--rule)}
+.runbar .prog{font:500 14px var(--mono);margin-right:auto}
+.runnotes{width:100%;min-height:140px;padding:10px 12px;border:1px solid var(--rule);background:var(--card);font:inherit}
+@media (pointer:coarse){.nbrun ul.nb-check>li,.nbrun ol>li.nb-step{padding-top:10px;padding-bottom:10px}}
+@media print{.runbar{display:none !important}}
+.toolgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.toolgrid .choice.areabox{min-height:clamp(110px,16vh,160px)}
+.toolgrid .choice.areabox h3{font-size:clamp(20px,1.8vw,26px)}
+@media (max-width:820px){.runbar{gap:6px;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}.runbar .prog{flex-basis:100%;font-size:12px}
+  .runbar .btn{flex:1 1 auto;padding:9px 8px;font-size:12.5px;white-space:nowrap}}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Helen R Horkan PhD">
-<title>Everyome</title>
+<title>Everyome · Every -ome, for everyone</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -19,27 +19,7 @@
 <body>
 <header class="topbar">
   <button type="button" class="menu-btn" id="menu-btn" aria-label="Show the menu" aria-controls="side" aria-expanded="false">☰</button>
-  <a class="brand" href="#" data-go="home" aria-label="Everyome home"><svg class="brand-mark" id="brand-mark" viewBox="0 0 100 100" aria-hidden="true"></svg><span class="brand-word">every<b>ome</b></span></a>
-  <span class="tagline">Every -ome, for everyone.</span>
-  <nav class="areas" id="areas" aria-label="Areas">
-    <button type="button" data-go="home">Home</button><button type="button" data-go="notebook">Lab book</button><button type="button" data-go="analysis">Analysis</button><button type="button" data-go="prefs">Settings</button>
-  </nav>
-  <span class="spacer"></span>
-  <div class="style-picker">
-    <span class="tdots" id="tdots" aria-hidden="true"></span>
-    <span class="label" id="theme-label">Style</span>
-    <div class="theme-pick">
-      <button type="button" id="theme-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="theme-label theme-btn"></button>
-      <div id="theme-list" role="listbox" tabindex="-1" aria-labelledby="theme-label" hidden></div>
-    </div>
-    <select id="mode-select" aria-label="Light or dark">
-      <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
-    </select>
-  </div>
-  <span class="pill" id="pill-conn"><i></i><span>Not connected</span></span>
-  <span class="pill" id="pill-proj"><i></i><span>No project</span></span>
-  <span class="pill" id="pill-sess"><i></i><span>No session</span></span>
-  <button type="button" class="pill quit" id="quit" title="Stop Everyome on this computer">Quit</button>
+  <a class="brand" href="#" data-go="home" aria-label="Everyome home" title="Home"><svg class="brand-mark" id="brand-mark" viewBox="0 0 100 100" aria-hidden="true"></svg><span class="brand-word">every<b>ome</b></span></a>
 </header>
 <div class="shell">
   <nav class="side" id="side" aria-label="Steps"></nav>
@@ -49,5 +29,6 @@
 <script src="app.js"></script>
 <script src="benchling.js"></script>
 <script src="notebook.js"></script>
+<script src="tools.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ const nbPost = (path, body) => api(path, { method: "POST", body, headers: NB_HEA
 // Where the lab book is: the folder shown, the file open (null = folder view; "" = new, not saved yet), whether it is
 // being edited, a search, a list filter ("protocol"), the kind of new file, and whether the editor has unsaved work.
 const NB = { folder: "", entry: null, edit: false, q: "", kind: "", newKind: "entry", logNote: false, tree: null, root: "",
-  open: new Set(), dirty: false, seed: "", docHandlers: [] };
+  open: new Set(), dirty: false, seed: "", docHandlers: [], run: null };
 const KIND = { entry: "Entry", protocol: "Protocol", log: "Daily log" };
 
 // ------------------------------------------------------------------ Markdown (analysis records, Copy for Benchling)
@@ -131,6 +131,11 @@ function nbFix(root, entryPath) {
 function nbShow(html, entryPath) {
   const d = document.createElement("div"); d.className = "nbdoc"; d.innerHTML = html || `<p class="muted">Empty.</p>`;
   nbFix(d, entryPath);
+  // Intent: a table wider than the window scrolls sideways instead of squeezing its columns until words break.
+  d.querySelectorAll("table:not(.nb-plate-grid)").forEach(t => {
+    if (t.parentElement.closest("table")) return;
+    const w = document.createElement("div"); w.className = "nbtablewrap"; t.before(w); w.appendChild(t);
+  });
   return d;
 }
 
@@ -162,7 +167,7 @@ function nbSide(side) {
   q.onkeydown = e => { if (e.key === "Enter" && nbLeaveOk()) { NB.q = q.value.trim(); NB.kind = ""; nbReset(); go("notebook"); } };
 }
 SIDES.notebook = nbSide;
-function nbReset() { NB.entry = null; NB.edit = false; NB.logNote = false; NB.dirty = false; }
+function nbReset() { NB.entry = null; NB.edit = false; NB.logNote = false; NB.dirty = false; NB.run = null; }
 function nbOpenParents(path) { const parts = path.split("/"); for (let k = 1; k < parts.length; k++) NB.open.add(parts.slice(0, k).join("/")); if (path) NB.open.add(path); }
 
 // Intent: leaving the editor with unsaved changes asks first (sidebar, top bar, closing the tab).
@@ -188,6 +193,7 @@ VIEWS.notebook = async el => {
   nbOffDoc();
   const t = await api("/api/notebook"); NB.tree = t.tree; NB.root = t.root;
   nbSide($("#side"));
+  if (NB.run) return nbRun(el);
   if (NB.entry !== null) return NB.edit ? nbEditor(el) : nbEntry(el);
   const qs = NB.q ? `q=${encodeURIComponent(NB.q)}` : NB.kind ? `kind=${NB.kind}` : `folder=${encodeURIComponent(NB.folder)}`;
   const all = (await api(`/api/notebook/entries?${qs}`)).entries;
@@ -251,7 +257,9 @@ async function nbEntry(el) {
     <p class="small muted">${e.type === "log" ? "Newest day first" : esc(e.date)} · ${esc(e.author)}${e.modified && e.modified !== e.created ? ` · changed ${esc(e.modified)}` : ""}${e.source && e.source !== "everyome" ? ` · from ${esc(e.source)}` : ""}
       ${e.tags.filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join(" ")} ${links} ${protos}</p>
     <div class="row" style="margin:12px 0 16px"><button class="btn" id="nbback">← ${esc(folder.split("/").pop())}</button>
-      ${e.type === "log" ? `<button class="btn primary" id="nblogadd">Add to today</button><button class="btn" id="nbedit">Edit log</button>` : `<button class="btn primary" id="nbedit">Edit</button>`}
+      ${e.type === "log" ? `<button class="btn primary" id="nblogadd">Add to today</button><button class="btn" id="nbedit">Edit log</button>`
+        : e.type === "protocol" ? `<button class="btn primary" id="nbrun">${nbRunDraft(e.path) ? `Carry on with the run (started ${esc(nbClock(nbRunDraft(e.path).started))})` : "Run this protocol"}</button><button class="btn" id="nbedit">Edit</button>`
+        : `<button class="btn primary" id="nbedit">Edit</button>`}
       ${e.type === "protocol" ? `<button class="btn" id="nbuse">Use in a new entry</button>` : ""}
       <button class="btn" id="nbhist">Earlier versions</button>${e.type === "log" ? "" : `<button class="btn" id="nbmove">Move</button>`}<button class="btn" id="nbprint">Print or save as PDF</button><button class="btn" id="nbcopy">Copy for Benchling</button>
       ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}</div>
@@ -266,6 +274,7 @@ async function nbEntry(el) {
   $("#nbback", el).onclick = () => { NB.entry = null; NB.folder = folder; go("notebook"); };
   $("#nbedit", el).onclick = () => { NB.edit = true; NB.logNote = false; NB.dirty = false; go("notebook"); };
   if ($("#nblogadd", el)) $("#nblogadd", el).onclick = () => { NB.folder = folder; NB.entry = ""; NB.logNote = true; NB.edit = true; NB.dirty = false; go("notebook"); };
+  if ($("#nbrun", el)) $("#nbrun", el).onclick = () => { NB.run = e.path; NB.folder = folder; go("notebook"); };
   if ($("#nbuse", el)) $("#nbuse", el).onclick = ev => guarded(ev.currentTarget, async () => {
     const b = await api(`/api/notebook/protocol-block?path=${encodeURIComponent(e.path)}`);
     NB.folder = folder; NB.entry = ""; NB.newKind = "entry"; NB.logNote = false; NB.seed = `<p><br></p>${b.html}`; NB.edit = true; NB.dirty = false; go("notebook");
@@ -701,10 +710,118 @@ async function nbProtocolDialog(selfPath) {
   return (await api(`/api/notebook/protocol-block?path=${encodeURIComponent(s.value)}`)).html;
 }
 
+// ------------------------------------------------------------------ running a protocol at the bench
+// Intent: the protocol itself is never changed. Run this protocol opens a working copy: tick boxes and numbered steps
+// can be ticked (with the time), blanks ("____") and table cells can be filled in, and there is room for notes.
+// The copy is kept on this device as you go (a reload or a flat battery loses nothing), and Save to lab book files
+// it as a dated entry that links to the protocol version used, with what was ticked, filled in and noted.
+const nbRunKey = path => `everyome-run:${path}`;
+function nbRunDraft(path) { try { return JSON.parse(localStorage.getItem(nbRunKey(path)) || "null"); } catch { return null; } }
+const nbClock = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+const nbDay = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+// The protocol's text made ready for a run: steps tickable, blanks as boxes, table cells editable.
+function nbRunPrepare(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  d.querySelectorAll("[contenteditable]").forEach(x => x.removeAttribute("contenteditable"));
+  d.querySelectorAll(".nbonly").forEach(x => x.remove());
+  d.querySelectorAll("ul.nb-check > li").forEach(li => { li.dataset.checked = "false"; });
+  d.querySelectorAll("ol").forEach(ol => {
+    let n = +(ol.getAttribute("start") || 1);
+    ol.querySelectorAll(":scope > li").forEach(li => { li.classList.add("nb-step"); li.dataset.checked = "false"; li.dataset.n = n++; });
+  });
+  // Intent: "____" in a protocol marks something to write down at the bench (a concentration, a lot number).
+  const walk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+  const hits = []; while (walk.nextNode()) if (/_{3,}/.test(walk.currentNode.nodeValue)) hits.push(walk.currentNode);
+  hits.forEach(t => {
+    const frag = document.createDocumentFragment();
+    t.nodeValue.split(/(_{3,})/).forEach((part, i) => {
+      if (i % 2) { const inp = document.createElement("input"); inp.type = "text"; inp.className = "nbblank"; inp.setAttribute("aria-label", "Fill in"); frag.appendChild(inp); }
+      else if (part) frag.appendChild(document.createTextNode(part));
+    });
+    t.replaceWith(frag);
+  });
+  d.querySelectorAll("table:not(.nb-plate-grid) td").forEach(td => { if (!td.closest("figure.nb-plate")) td.contentEditable = "true"; });
+  return d.innerHTML;
+}
+const nbTickable = li => li && (li.classList.contains("nb-step") || li.parentElement?.matches("ul.nb-check"));
+
+async function nbRun(el) {
+  const path = NB.run, key = nbRunKey(path);
+  const b = await api(`/api/notebook/protocol-block?path=${encodeURIComponent(path)}`);
+  const snap = document.createElement("div"); snap.innerHTML = b.html;
+  let d = nbRunDraft(path);
+  if (!d) d = { started: new Date().toISOString(), version: b.version, sheet: nbRunPrepare(snap.querySelector(".nb-snap")?.innerHTML || ""), notes: "",
+    folder: path.split("/").slice(0, -1).join("/") };
+  const opts = nbFolderOptions(NB.tree || []);
+  el.innerHTML = `<div class="kicker"><span class="medal" aria-hidden="true">✎</span><span class="label">Running a protocol</span></div>
+    <h1>${esc(b.title)}</h1>
+    <p class="small muted">Version ${esc(d.version)} · started ${esc(nbDay(d.started))}, ${esc(nbClock(d.started))}${d.version !== b.version ? ` · <b>the protocol has changed since this run started</b> (now version ${esc(b.version)}); this run keeps the version it began with` : ""}</p>
+    <p class="small nbnoprint">Tap a step to tick it. Fill in the boxes and table cells as you go. Your progress stays on this device until you save it to the lab book.</p>
+    <div class="nbsheet"><div class="nbdoc nbrun" id="runsheet"></div></div>
+    <h2>Notes</h2><textarea class="runnotes" id="runnotes" placeholder="Anything that changed or went wrong: lot numbers, timings, observations"></textarea>
+    <label class="field" style="margin-top:12px;max-width:520px"><span>File the run in</span><select id="runfolder">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === d.folder ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <div class="runbar"><span class="prog" id="runprog"></span>
+      <button class="btn" id="runleave">Leave for now</button><button class="btn" id="runreset">Start again</button>
+      <button class="btn primary" id="runsave">Save to lab book</button></div>`;
+  const sheet = $("#runsheet", el), notes = $("#runnotes", el), folderSel = $("#runfolder", el);
+  sheet.innerHTML = d.sheet; notes.value = d.notes || "";
+  nbFix(sheet, path);
+  const steps = () => [...sheet.querySelectorAll("li")].filter(nbTickable);
+  const progress = () => { const all = steps(), n = all.filter(li => li.dataset.checked === "true").length;
+    $("#runprog", el).textContent = all.length ? `${n} of ${all.length} steps ticked` : "No tick boxes in this protocol"; };
+  const keep = () => {
+    sheet.querySelectorAll("input.nbblank").forEach(i => i.setAttribute("value", i.value));
+    d.sheet = sheet.innerHTML; d.notes = notes.value; d.folder = folderSel.value;
+    try { localStorage.setItem(key, JSON.stringify(d)); } catch { toast("This device's storage is full, so the run isn't being kept as you go. Save it to the lab book soon."); }
+    progress();
+  };
+  sheet.addEventListener("click", ev => {
+    if (ev.target.closest("input,a,td,button,summary,figure")) return;
+    const li = ev.target.closest("li"); if (!nbTickable(li) || !sheet.contains(li)) return;
+    const on = li.dataset.checked !== "true";
+    li.dataset.checked = on ? "true" : "false";
+    li.querySelector(":scope > .nb-time")?.remove();
+    if (on) {
+      const t = document.createElement("span"); t.className = "nb-time"; t.textContent = nbClock(new Date().toISOString());
+      const sub = li.querySelector(":scope > ul, :scope > ol"); sub ? sub.before(t) : li.appendChild(t);
+    }
+    keep();
+  });
+  sheet.addEventListener("input", keep); notes.addEventListener("input", keep); folderSel.addEventListener("change", keep);
+  keep();
+  const back = () => { NB.run = null; NB.entry = path; NB.edit = false; go("notebook"); };
+  $("#runleave", el).onclick = () => { keep(); toast("Kept on this device. Open the protocol and choose Carry on with the run.", true); back(); };
+  $("#runreset", el).onclick = () => { if (!confirm("Start again? The ticks, filled-in boxes and notes of this run are cleared.")) return; localStorage.removeItem(key); go("notebook"); };
+  $("#runsave", el).onclick = ev => guarded(ev.currentTarget, async () => {
+    keep();
+    const done = sheet.cloneNode(true);
+    done.querySelectorAll("input.nbblank").forEach(i => { const sp = document.createElement("span"); sp.className = "nb-filled"; sp.textContent = i.value.trim() || "____"; i.replaceWith(sp); });
+    done.querySelectorAll("[contenteditable]").forEach(x => x.removeAttribute("contenteditable"));
+    done.querySelectorAll("[data-src]").forEach(x => { x.setAttribute(x.tagName === "IMG" ? "src" : "href", x.dataset.src); x.removeAttribute("data-src"); });
+    done.querySelectorAll("a").forEach(a => { a.removeAttribute("target"); a.removeAttribute("rel"); });
+    const all = [...done.querySelectorAll("li")].filter(nbTickable), ticked = all.filter(li => li.dataset.checked === "true");
+    const short = li => { const c = li.cloneNode(true); c.querySelectorAll("ul,ol,.nb-time").forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, " ").trim(); return t.length > 70 ? t.slice(0, 68) + "…" : t; };
+    const missed = all.filter(li => li.dataset.checked !== "true");
+    const a = x => esc(String(x));
+    const notesHtml = notes.value.trim() ? notes.value.trim().split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("") : "<p>No notes.</p>";
+    const html = `<p><b>Protocol:</b> ${esc(b.title)} · version ${a(d.version)}<br><b>Started:</b> ${esc(nbDay(d.started))}, ${esc(nbClock(d.started))} · <b>Saved:</b> ${esc(nbClock(new Date().toISOString()))}`
+      + (all.length ? `<br><b>Steps ticked:</b> ${ticked.length} of ${all.length}</p>` : "</p>")
+      + (missed.length ? `<p><b>Not ticked:</b></p><ul>${missed.map(li => `<li>${li.dataset.n ? `Step ${a(li.dataset.n)}: ` : ""}${esc(short(li))}</li>`).join("")}</ul>` : "")
+      + `<h2>Notes</h2>${notesHtml}`
+      + `<details class="nb-protocol" open data-protocol-id="${a(b.id)}" data-protocol="${a(b.path)}" data-version="${a(d.version)}" data-title="${a(b.title)}">`
+      + `<summary>Protocol as run: ${esc(b.title)} · version ${a(d.version)}</summary><div class="nb-snap">${done.innerHTML}</div></details>`;
+    const r = await nbPost("/api/notebook/entry", { folder: folderSel.value, type: "entry", title: `${b.title} (run)`, tags: ["protocol run"], html });
+    localStorage.removeItem(key);
+    NB.run = null; NB.entry = r.path; NB.folder = folderSel.value; NB.edit = false;
+    go("notebook"); toast("Saved to the lab book, dated today.", true);
+  });
+}
+
 // Intent: entries listed elsewhere (the Home page) open in the lab book.
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-nbopen]");
-  if (b && nbLeaveOk()) { NB.entry = b.dataset.nbopen; NB.edit = false; NB.kind = ""; NB.q = ""; NB.folder = NB.entry.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); }
+  if (b && nbLeaveOk()) { NB.entry = b.dataset.nbopen; NB.edit = false; NB.run = null; NB.kind = ""; NB.q = ""; NB.folder = NB.entry.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); }
 });
 
 window.Everyome.notebook = { md: nbMd, copyForBenchling, copy: nbCopy, addRun: nbAddRun };

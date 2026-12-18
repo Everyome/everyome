@@ -1,7 +1,7 @@
 # The lab book
 
-Everyome's lab book keeps your notes, protocols and results in projects and folders. Open it from **Lab book** in the
-top bar. Everything (reading, writing, editing) happens inside Everyome's page.
+Everyome's lab book keeps your notes, protocols and results in projects and folders. Open it from **Lab book** on the
+home page (the Everyome logo, top left, always goes back there). Everything (reading, writing, editing) happens inside Everyome's page.
 
 ## Three kinds of file
 
@@ -27,6 +27,21 @@ to the next table cell).
   Labels can number themselves (Male 1, Male 2…). The legend is drawn from the groups used. Click a plate in the editor
   to change it.
 - **Images and files** (📎): or paste a screenshot, or drag a file onto the page. They are saved next to the entry.
+
+## Running a protocol at the bench
+
+**Run this protocol** (on any protocol) opens a working copy to use while you work, on the computer or on a phone or
+iPad, so there is nothing to print. The protocol itself is never changed.
+
+- Tap a step to tick it; the time is noted next to it. Tick boxes and numbered steps can both be ticked.
+- Write `____` (three or more underscores) in a protocol wherever something is to be filled in at the bench, such as
+  a concentration or a lot number: in a run each one becomes a box to type in. Table cells can be filled in too.
+- **Notes** at the bottom is for anything that changed or went wrong.
+- The run is kept on the device as you go, so a reload, a flat battery or **Leave for now** loses nothing; the
+  protocol's button then reads **Carry on with the run**. **Start again** clears it.
+- **Save to lab book** files it as an entry dated today, called "*protocol* (run)" and tagged "protocol run": when it
+  started, how many steps were ticked, the steps that weren't, your notes, and the protocol as run (ticks, times and
+  filled-in values) as a linked copy of the version used. The protocol's **Used in** list shows every run.
 
 ## Printing
 

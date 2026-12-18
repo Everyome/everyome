@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 STATIC = ROOT / "everyome" / "static"
 # Intent: only what the Pocket page loads; nothing for analyses.
-FILES = ["pocket.html", "pocket.js", "app.js", "notebook.js", "app.css", "themes.json", "favicon.svg", "apple-touch-icon.png"]
+FILES = ["pocket.html", "pocket.js", "app.js", "notebook.js", "tools.js", "app.css", "themes.json", "favicon.svg", "apple-touch-icon.png"]
 
 
 def build(out: Path) -> dict:
