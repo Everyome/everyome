@@ -9,7 +9,18 @@
 
 *Every -ome, for everyone.*
 
-**Website: [everyome.app](https://everyome.app)**
+**Website: [everyome.app](https://everyome.app)** ·
+**Download: [Mac](https://github.com/Everyome/everyome/releases/latest/download/Everyome.dmg) · [Windows](https://github.com/Everyome/everyome/releases/latest/download/Everyome-Setup.exe)** ·
+Linux: [one line in a terminal](#install)
+
+<p align="center">
+  <a href="https://everyome.app">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Everyome/everyome/main/docs/screenshots/everyome-app-website-dark.png">
+      <img alt="everyome.app: Every -ome, for everyone. Omics analysis you can point and click through, with every setting in reach." src="https://raw.githubusercontent.com/Everyome/everyome/main/docs/screenshots/everyome-app-website-light.png" width="800">
+    </picture>
+  </a>
+</p>
 
 Created by **Helen R Horkan PhD** (Stowers Institute). If you use Everyome, adapt its
 code, or reuse its text or figures, please cite it (see [`CITATION.cff`](https://github.com/Everyome/everyome/blob/main/CITATION.cff)).
@@ -109,7 +120,29 @@ Modules so far:
 - **Sequence summary**, getting started: a small worked example of how every
   module runs.
 
+## Lab book, phone and iPad, bench tools
+
+- **Lab book**: projects and folders of dated entries, versioned protocols and a daily log
+  per project, kept as plain HTML files in a folder you choose. Tables, checklists, images
+  and plate maps; every analysis can file its record here, and so can AI assistants such as
+  Claude. **Run this protocol** turns a protocol into a checklist for the bench: tick the
+  steps, fill in concentrations and lot numbers, add notes, and it is saved as a dated entry
+  linked to the version you used. Copy or send entries to Benchling.
+  ([guide](https://github.com/Everyome/everyome/blob/main/docs/NOTEBOOK.md))
+- **Everyome Pocket** for iPhone and iPad: the lab book, manuals, playgrounds and bench tools,
+  working offline and syncing with your computer over your own Wi-Fi.
+  ([guide](https://github.com/Everyome/everyome/blob/main/docs/POCKET.md))
+- **Bench tools**: molarity, dilution, serial dilution, buffers from stock solutions, DNA and
+  RNA ng/µL to nM, percent solutions, and common buffer recipes (TAE, TBE, PBS, TE, SSC, LB
+  and more) scaled to any volume and strength.
+
 ## Install
+
+**Download the app.** [Everyome for Mac](https://github.com/Everyome/everyome/releases/latest/download/Everyome.dmg) or
+[Everyome for Windows](https://github.com/Everyome/everyome/releases/latest/download/Everyome-Setup.exe): open it and it sets itself up the first
+time (a few minutes), then works like any other app. The downloads aren't signed with Apple's
+or Microsoft's paid certificates yet, so the first time you open one your computer asks you to
+confirm; the [install guide](https://github.com/Everyome/everyome/blob/main/docs/INSTALL.md) shows how.
 
 **One line, on macOS or Linux.** Open a terminal, paste this and press Return:
 
