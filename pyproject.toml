@@ -53,7 +53,7 @@ molbio = ["primer3-py", "biopython", "numpy", "pandas<4", "scipy", "openpyxl"]
 # Windows build, so on Windows the viewer says BAM needs it and suggests bigWig or bedGraph instead.
 genome = ["pysam>=0.22; sys_platform != 'win32'"]
 # Intent: the nf-core pipelines Everyome installs on clusters; always the same version as Everyome (docs/RELEASING.md).
-pipelines = ["everyome-pipelines==0.1.0a11"]
+pipelines = ["everyome-pipelines==0.1.0a12"]
 all = ["everyome[singlecell,atac,hic,rna,molbio,genome,pipelines]"]
 # Intent: everything for developing and testing from a checkout. It leaves out the pipelines package, which the
 # tests don't need and which can't be installed before its version is on PyPI.
