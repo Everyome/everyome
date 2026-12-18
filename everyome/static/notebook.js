@@ -334,8 +334,8 @@ function nbToolbar() {
     <span class="nbpop"><button type="button" class="nbtool" data-pop="mark" title="Highlight" aria-label="Highlight"><span class="nbA" style="background:#FFF176">ab</span></button>
       <span class="nbmenu" data-menu="mark" hidden>${NB_MARKS.map(([c, n]) => `<button type="button" data-mark="${c}" style="background:${c}" aria-label="Highlight ${n}"></button>`).join("")}<button type="button" data-mark="transparent" aria-label="No highlight">✕</button></span></span>
     ${b("removeFormat", "T̸", "Clear formatting")}${sep}
-    ${b("justifyLeft", "⇤", "Align left")}${b("justifyCenter", "↔", "Centre")}${b("justifyRight", "⇥", "Align right")}${sep}
-    ${b("insertUnorderedList", "•≡", "Bulleted list")}${b("insertOrderedList", "1≡", "Numbered list")}${b("checklist", "☑", "Checklist")}
+    ${b("justifyLeft", "⇤", "Align left")}${b("justifyCenter", "↔︎", "Centre")}${b("justifyRight", "⇥", "Align right")}${sep}
+    ${b("insertUnorderedList", "•≡", "Bulleted list")}${b("insertOrderedList", "1≡", "Numbered list")}${b("checklist", "☑︎", "Checklist")}
     ${b("outdent", "⇠", "Decrease indent")}${b("indent", "⇢", "Increase indent")}${sep}
     ${b("link", "🔗", "Link")}${b("table", "▦", "Table")}${b("plate", "⠿", "Plate map")}${b("protocol", "📋", "Add a protocol")}
     <label class="nbtool" title="Image or file" aria-label="Image or file">📎<input type="file" id="nbfile" hidden></label>${b("insertHorizontalRule", "―", "Line")}

@@ -72,7 +72,7 @@
     v.parts.forEach((p, i) => {
       const a = X(Math.max(p.start, v.start)), b = X(Math.min(p.end, v.end));
       ct += `<rect x="${a}" y="${y + 3}" width="${Math.max(1, b - a)}" height="12" fill="${i % 2 ? C.goldlt : C.gold}"><title>${esc(p.contig)}${p.rev ? " (flipped)" : ""}: ${bp(p.end - p.start)}</title></rect>`;
-      if (b - a > 60) ct += `<text x="${(a + b) / 2}" y="${y + 13}" text-anchor="middle" class="ax" style="fill:${C.ink}" pointer-events="none">${p.rev ? "◀ " : ""}${esc(p.contig)}${p.rev ? "" : " ▶"}</text>`;
+      if (b - a > 60) ct += `<text x="${(a + b) / 2}" y="${y + 13}" text-anchor="middle" class="ax" style="fill:${C.ink}" pointer-events="none">${p.rev ? "◀︎ " : ""}${esc(p.contig)}${p.rev ? "" : " ▶︎"}</text>`;
     });
     v.ns.forEach((n, i) => { if (n > .5) ct += `<rect x="${Lm + i * bw}" y="${y + 1}" width="${Math.max(1, bw)}" height="16" fill="${C.ink}"><title>Unknown bases (N)</title></rect>`; });
     s += title(4, y + 12, "Contigs") + clipStart + ct + "</g>"; y += 20; s += line(y); y += 4;
@@ -245,7 +245,7 @@
         `<div class="card"><div class="row"><label class="small">Sequence <select id="seq" style="width:auto;max-width:260px">${seqs.slice(0, 5000).map(r => `<option value="${esc(r.name)}" ${r.name === AT.seq ? "selected" : ""}>${esc(r.name)} (${bp(r.length)})</option>`).join("")}</select></label>
             <input type="text" id="loc" placeholder="chr1:1000-5000, a gene or a bookmark" style="width:250px" aria-label="Go to a place, gene or bookmark"><button class="btn small" id="go">Go</button>
             <button class="btn small" data-z="0.5" title="Zoom in">＋</button><button class="btn small" data-z="2" title="Zoom out">−</button>
-            <button class="btn small" data-p="-0.5" title="Move left">◀</button><button class="btn small" data-p="0.5" title="Move right">▶</button><button class="btn small" id="whole">Whole sequence</button></div>
+            <button class="btn small" data-p="-0.5" title="Move left">◀︎</button><button class="btn small" data-p="0.5" title="Move right">▶︎</button><button class="btn small" id="whole">Whole sequence</button></div>
           <div class="row" style="margin-top:8px"><span class="small muted" id="where"></span><span style="flex:1"></span>
             <button class="btn small" id="mark">Bookmark this view</button><button class="btn small" data-fig="svg">Save as SVG</button><button class="btn small" data-fig="png">Save as PNG</button></div>
           <div id="hits"></div><div id="view" style="margin-top:10px;overflow:hidden"></div>${guide("tracks")}</div>

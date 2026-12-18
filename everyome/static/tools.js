@@ -39,7 +39,7 @@
     el.addEventListener("input", () => calc(solve)); el.addEventListener("change", () => calc(solve));
     mark(); calc(solve);
   }
-  const page = (el, kicker, title, lede_) => { el.innerHTML = head("⚗", kicker, title, lede_); };
+  const page = (el, kicker, title, lede_) => { el.innerHTML = head("⚗︎", kicker, title, lede_); };
 
   // ------------------------------------------------------------------ the calculators
   const TOOLS = [
@@ -295,7 +295,7 @@
     el.insertAdjacentHTML("beforeend", `<div class="areas-grid toolgrid">${TOOLS.map(t => `<button class="choice areabox" data-go="tool:${t.id}"><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p></button>`).join("")}</div>`);
   };
   SIDES.tools = side => {
-    side.innerHTML = `<div class="grp"><span class="medal" aria-hidden="true">⚗</span><span class="label">Bench tools</span></div>
+    side.innerHTML = `<div class="grp"><span class="medal" aria-hidden="true">⚗︎</span><span class="label">Bench tools</span></div>
       <ol>${[{ id: "tools", title: "All tools" }, ...TOOLS.map(t => ({ id: "tool:" + t.id, title: t.title }))].map(p =>
         `<li><button data-page="${p.id}" ${ST.page === p.id ? 'aria-current="page"' : ""}>${esc(p.title)}</button></li>`).join("")}</ol>
       <p class="credit">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;

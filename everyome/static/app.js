@@ -86,7 +86,7 @@ function pages() {
   if (POCKET) return areaOf(ST.page) === "prefs" ? [{ group: "Settings", medal: "✦", items: [{ id: "prefs", title: "Sync", ok: true, done: false }] }]
     : [{ group: "Find an analysis", medal: "✦", items: [{ id: "analysis", title: "Suites and picker", ok: true, done: false }] },
       { group: "Manuals", medal: "?", items: ST.modules.filter(x => x.has_manual).map(x => ({ id: "manual:" + x.id, title: x.name, ok: true, done: false })) },
-      { group: "Playgrounds", medal: "▶", items: ST.modules.filter(x => x.playground).map(x => ({ id: "playground:" + x.id, title: x.name, ok: true, done: false })) }];
+      { group: "Playgrounds", medal: "▶︎", items: ST.modules.filter(x => x.playground).map(x => ({ id: "playground:" + x.id, title: x.name, ok: true, done: false })) }];
   if (areaOf(ST.page) === "prefs") return [{ group: "Settings", medal: "✦", items: [
     { id: "prefs", title: "General", ok: true, done: false }, { id: "benchling", title: "Benchling", ok: true, done: false }] }];
   const groups = [
@@ -734,8 +734,8 @@ VIEWS.home = async el => {
       ${tile("notebook", "✎", "Lab book", "Entries, protocols and daily logs")}
       ${POCKET ? tile("analysis", "◎", "Analyses", "Find the right one, read the manuals, try the playgrounds")
         : tile("analysis", "◎", "Analysis", "Run an analysis on this computer or your cluster")}
-      ${tile("tools", "⚗", "Bench tools", "Molarity, dilution and buffer recipes")}
-      ${tile("prefs", "⚙", "Settings", POCKET ? "Sync with your computer, and colours" : "Lab book folder, Benchling, phone and iPad, colours")}
+      ${tile("tools", "⚗︎", "Bench tools", "Molarity, dilution and buffer recipes")}
+      ${tile("prefs", "⚙︎", "Settings", POCKET ? "Sync with your computer, and colours" : "Lab book folder, Benchling, phone and iPad, colours")}
     </div>
     <h2>Recent lab book entries</h2><div id="recent"><p class="small muted">Loading…</p></div>
     <div class="homefoot"><p class="small muted">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>
