@@ -73,6 +73,7 @@ var
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
+  Msg: String;
 begin
   if CurStep <> ssPostInstall then exit;
   WizardForm.StatusLabel.Caption := 'Downloading Python and Everyome''s analyses (about 1.5 GB; a few minutes)...';
@@ -82,9 +83,20 @@ begin
                 SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     begin
       SetupFailed := True;
-      SuppressibleMsgBox('Everyome was installed, but downloading Python and its analyses didn''t finish.' + #13#10#13#10 +
-        'Check the internet connection, then choose "Update Everyome" in the Start menu to finish.' + #13#10 +
-        'Details: ' + ExpandConstant('{%USERPROFILE}') + '\.everyome\logs\setup.log', mbError, MB_OK, IDOK);
+      // Intent: setup.cmd runs hidden, so say here what its exit code means (2: uv.exe blocked; 3: no Python).
+      if Code = 2 then
+        Msg := 'Windows didn''t let Everyome''s setup tool run (' + ExpandConstant('{app}') + '\uv.exe). On a managed ' +
+          'computer this is usually an IT policy against programs in your own folders: ask IT to allow that folder, ' +
+          'then choose "Update Everyome" in the Start menu.'
+      else if Code = 3 then
+        Msg := 'Everyome couldn''t download Python (from github.com), and found no Python 3.10 to 3.13 already on this ' +
+          'computer. If your network blocks github.com or needs a proxy, ask IT; or install Python 3.12 (python.org, or ' +
+          'your organisation''s software centre), then choose "Update Everyome" in the Start menu.'
+      else
+        Msg := 'Everyome was installed, but downloading its analyses didn''t finish. Check the internet connection, ' +
+          'then choose "Update Everyome" in the Start menu to finish.';
+      SuppressibleMsgBox(Msg + #13#10#13#10 + 'Details: ' + ExpandConstant('{%USERPROFILE}') +
+        '\.everyome\logs\setup.log', mbError, MB_OK, IDOK);
     end;
   finally
     WizardForm.ProgressGauge.Style := npbstNormal;
