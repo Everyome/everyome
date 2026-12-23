@@ -40,6 +40,14 @@ closes, gets the newest version and opens again. You can also update any time: M
 in the menu bar; Windows, **Update Everyome** in the Start menu. Your projects and lab book stay as they are.
 Downloading and installing a newer app also works.
 
+**If the first-time setup stops.** Its log is `~/.everyome/logs/setup.log` (on Windows,
+`%USERPROFILE%\.everyome\logs\setup.log`); the message says what went wrong, and **Update Everyome** tries again.
+Setup uses the certificates and (on Windows) the proxy setting your computer already has, so it works on networks that
+inspect web traffic. On a managed computer it may still need IT: to allow `github.com` (where Python comes from) and
+`pypi.org` and `files.pythonhosted.org` (Everyome and its analyses), or, on Windows, to allow programs in
+`%LOCALAPPDATA%\Programs\Everyome`. If Python can't be downloaded but one (3.10 to 3.13) is already installed, for
+example from python.org or your organisation's software centre, Windows setup uses that instead.
+
 **Removing.** Mac: drag Everyome from Applications to the Bin, and delete `~/Library/Application Support/Everyome`.
 Windows: Settings → Apps → Everyome → Uninstall (this removes its Python too). Your projects (`~/Everyome`) and
 settings (`~/.everyome`) are kept on both; delete them as well if you want everything gone.

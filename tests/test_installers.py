@@ -46,7 +46,23 @@ def test_mac_and_windows_install_the_same_everyome():
     assert '"everyome[all]>=\\(version)"' in swift and '"SPEC=everyome[all,window]>=%VERSION%"' in cmd
     for words in ['"python", "install", "3.12"', '"venv", "--allow-existing", "--python", "3.12"']:
         assert words in swift
-    assert "python install 3.12" in cmd and "venv --allow-existing --python 3.12" in cmd
+    assert "python install 3.12" in cmd and 'set "PY=3.12"' in cmd and 'venv --allow-existing --python "%PY%"' in cmd
+    # Intent: both trust the system's certificates (networks that inspect HTTPS) and keep Python inside Everyome's folder.
+    for words in ('UV_TLS_CA_STORE', 'UV_PYTHON_INSTALL_BIN'):
+        assert f'set "{words}=' in cmd and f'env["{words}"]' in swift
+
+
+def test_windows_setup_says_what_went_wrong():
+    """setup.cmd runs hidden, so the installer's message comes from its exit code; the two must agree."""
+    cmd = (INST / "windows" / "setup.cmd").read_text()
+    iss = (INST / "windows" / "everyome.iss").read_text()
+    for label, code in (("blocked", 2), ("nopython", 3), ("failed", 1)):
+        body = cmd.split(f"\n:{label}\n", 1)[1].split("\n:", 1)[0]
+        assert f"exit /b {code}" in body
+    assert "Code = 2" in iss and "Code = 3" in iss
+    # Intent: every goto and call has its label.
+    labels = set(re.findall(r"^:(\w+)", cmd, re.M))
+    assert set(re.findall(r"(?:goto|call) :?(\w+)", cmd)) <= labels
 
 
 def test_download_buttons_match_the_release_files():

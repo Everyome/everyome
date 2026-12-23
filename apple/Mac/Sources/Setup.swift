@@ -50,7 +50,11 @@ enum Setup {
         env["UV_PYTHON_INSTALL_DIR"] = home.appendingPathComponent("python").path
         env["UV_CACHE_DIR"] = home.appendingPathComponent("cache").path
         env["UV_PYTHON_PREFERENCE"] = "only-managed"
+        env["UV_PYTHON_INSTALL_BIN"] = "0"   // no python3.12 link in ~/.local/bin, outside Everyome's folder
         env["UV_NO_CONFIG"] = "1"
+        // Intent: trust the certificates macOS trusts (Keychain), as Safari does; uv's own list fails on networks that
+        // inspect HTTPS with an institute's own certificate.
+        env["UV_TLS_CA_STORE"] = "system"
         env["NO_COLOR"] = "1"
         return env
     }
