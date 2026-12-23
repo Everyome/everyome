@@ -35,9 +35,10 @@ computer warns you once:
   down and click **Open Anyway** next to the message about Everyome, then confirm. Afterwards it opens normally.
 - **Windows:** "Windows protected your PC". Click **More info**, then **Run anyway**.
 
-**Updating.** Mac: **Everyome → Update Everyome…** in the menu bar. Windows: **Update Everyome** in the Start menu.
-Either gets the newest Everyome from PyPI; your projects and lab book stay as they are. Downloading and installing a
-newer app also works.
+**Updating.** When a newer Everyome is out, a notice at the top of the page says so; click **Update**. Everyome
+closes, gets the newest version and opens again. You can also update any time: Mac, **Everyome → Update Everyome…**
+in the menu bar; Windows, **Update Everyome** in the Start menu. Your projects and lab book stay as they are.
+Downloading and installing a newer app also works.
 
 **Removing.** Mac: drag Everyome from Applications to the Bin, and delete `~/Library/Application Support/Everyome`.
 Windows: Settings → Apps → Everyome → Uninstall (this removes its Python too). Your projects (`~/Everyome`) and
@@ -257,6 +258,15 @@ pip install --upgrade "everyome[all]==<new version>"
 ```
 
 using the version number from the README or https://pypi.org/project/everyome/.
+
+Everyome tells you when there is a newer version: a notice at the top of the page, whose **Update** button shows the
+command for your installation. **Settings → Updates** shows your version and has **Check now**.
+
+**About the update check.** About once a day Everyome asks pypi.org for its newest version number. The request says
+only "Everyome/<your version>"; nothing about you, your computer or your work is sent. Turn it off in **Settings →
+Updates**, or for every user of a computer by setting the environment variable `EVERYOME_NO_UPDATE_CHECK=1`.
+`EVERYOME_UPDATE_INDEX` points it at a PyPI mirror's JSON page (`https://<mirror>/pypi/everyome/json`) instead.
+Copies run from a git checkout aren't checked.
 
 ### Removing Everyome
 

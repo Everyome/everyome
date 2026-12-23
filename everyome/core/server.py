@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 
 from everyome import __version__
 
-from . import benchling, community, demo, modules, notebook, pipelines, pocket, projects, records, runs, sessions, slurm, suites
+from . import benchling, community, demo, modules, notebook, pipelines, pocket, projects, records, runs, sessions, slurm, suites, updates
 from .backends import LocalBackend, SSHBackend, describe_ssh_error, find_bash
 from .session import TOKEN_HEADER, call_engine, load_engine, result_file
 
@@ -125,6 +125,41 @@ def quit_app(request: Request):
         except Exception:
             pass
     threading.Timer(0.3, QUIT).start()  # Intent: answer the page first, then stop.
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ updates
+@app.get("/api/update")
+async def update_status(force: bool = False):
+    """Whether a newer Everyome is on PyPI (checked about once a day; core/updates.py), and how this copy updates."""
+    return await updates.status(force)
+
+
+def _update_guard(request: Request):
+    # Intent: as for Quit, only Everyome's own page can send this header (no CORS), so other sites can't trigger it.
+    if request.headers.get("x-everyome") != "update":
+        raise HTTPException(403, "Only Everyome's own page can change updates.")
+
+
+@app.post("/api/update/check")
+def update_check_setting(request: Request, b: dict = Body(...)):
+    """Settings → Updates: turn the daily check on or off."""
+    _update_guard(request)
+    updates.set_wanted(bool(b.get("on")))
+    return {"wanted": updates.wanted(), "enabled": updates.enabled()}
+
+
+@app.post("/api/update/apply")
+def update_apply(request: Request):
+    """The Windows app's Update button: opens Update Everyome, which quits this Everyome, updates it and opens it again.
+    (The Mac app updates itself when the page asks it; other installs show the command to run.)"""
+    _update_guard(request)
+    if updates.kind() != "windows-app":
+        raise HTTPException(400, "This copy of Everyome updates another way; see Settings → Updates.")
+    try:
+        updates.start_windows_update()
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't start Update Everyome: {e}. Try Update Everyome in the Start menu.")
     return {"ok": True}
 
 

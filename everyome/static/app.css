@@ -681,3 +681,12 @@ body[data-area="tools"] .page{max-width:1100px}
 @media (max-width:820px){.runbar{gap:6px;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}.runbar .prog{flex-basis:100%;font-size:12px}
   .runbar .btn{flex:1 1 auto;padding:9px 8px;font-size:12.5px;white-space:nowrap}}
 .areaicon,.medal{font-variant-emoji:text}
+
+/* update notice: a slim bar above the page when a newer Everyome is out (app.js drawUpdateBar) */
+.update-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin:0 0 22px;
+  padding:10px 16px;border-left:3px solid var(--gold);background:var(--parch);max-width:1180px}
+body[data-area="home"] .update-bar{max-width:1100px;margin:0 auto 22px}
+.update-bar[hidden]{display:none}
+.update-bar p{margin:0;font-size:14.5px}
+@media print{.update-bar{display:none!important}}
+.update-bar .row{margin:0;gap:8px}

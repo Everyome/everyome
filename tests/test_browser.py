@@ -19,11 +19,11 @@ sync_api = pytest.importorskip("playwright.sync_api")
 SETTINGS = "Inputs and settings"
 
 
-def _start_app(home):
+def _start_app(home, **extra_env):
     """The real app on a free port with its own home folder, as `everyome` starts it."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
-    env = dict(os.environ, HOME=str(home))
+    env = dict(os.environ, HOME=str(home), **extra_env)
     p = subprocess.Popen([sys.executable, "-m", "everyome", "--no-browser", "--port", str(port)], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{port}"
@@ -211,6 +211,56 @@ def test_quit_stops_the_app(browser, tmp_path):
     finally:
         if p.poll() is None:
             _stop_app(p)
+
+
+def test_update_notice(browser, tmp_path):
+    """A newer Everyome on the package index shows a notice with Update; Later hides it; Settings shows the version."""
+    import http.server
+    import json
+    import threading
+    from everyome import __version__
+    newer = "99.0.0a1"
+    body = json.dumps({"releases": {__version__: [{"yanked": False}], newer: [{"yanked": False}]}}).encode()
+
+    class Index(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("content-type", "application/json"); self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Index)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    # Intent: EVERYOME_APP=mac makes a source checkout behave as an installed app, so the notice shows.
+    p, url = _start_app(tmp_path, EVERYOME_NO_UPDATE_CHECK="", EVERYOME_APP="mac",
+                        EVERYOME_UPDATE_INDEX=f"http://127.0.0.1:{srv.server_port}/pypi/everyome/json")
+    try:
+        ctx = browser.new_context(base_url=url)
+        pg = ctx.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto("/")
+        bar = pg.locator("#update-bar")
+        bar.locator("text=Everyome 99.0.0a1 is available").wait_for()
+        # Intent: outside the Mac app's window there is no app to ask, so Update shows the command instead.
+        bar.locator("[data-update]").click()
+        pg.wait_for_selector(".modal pre")
+        pg.locator(".modal button", has_text="Close").click()
+        assert dialogs(pg) == 0
+        bar.locator("#update-later").click()
+        assert bar.is_hidden()
+        area(pg, "Settings")
+        card = pg.locator("#updates")
+        card.locator("text=99.0.0a1 is available").wait_for()
+        card.locator("#upwant").uncheck()
+        card.locator("text=Checking for updates is off").wait_for()
+        assert ctx.request.get("/api/update").json()["wanted"] is False
+        assert errors == []
+        ctx.close()
+    finally:
+        srv.shutdown()
+        _stop_app(p)
 
 
 def test_lab_book_project_entry_and_history(page):

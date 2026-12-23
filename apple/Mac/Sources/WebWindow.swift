@@ -10,6 +10,8 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
     let home: URL
     private(set) var main: NSWindow?
     private var popups: [NSWindow] = []   // kept alive until closed
+    /// The page's Update button, when a newer Everyome is out (app.js updateNow → everyomeUpdate).
+    var onUpdate: (() -> Void)?
 
     init(home: URL) { self.home = home }
 
@@ -22,6 +24,7 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
             source: "window.print = () => window.webkit.messageHandlers.everyomePrint.postMessage(null);",
             injectionTime: .atDocumentStart, forMainFrameOnly: false))
         ucc.add(self, name: "everyomePrint")
+        ucc.add(self, name: "everyomeUpdate")
         c.userContentController = ucc
         c.preferences.javaScriptCanOpenWindowsAutomatically = true   // the protocol's Print opens a window
         return c
@@ -194,10 +197,15 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
         if let w = webView.window { panel.beginSheetModal(for: w, completionHandler: done) } else { done(panel.runModal()) }
     }
 
-    // MARK: Print
+    // MARK: Print and Update
 
     nonisolated func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
+            // Intent: only Everyome's own page (127.0.0.1) can ask the app to update.
+            if message.name == "everyomeUpdate" {
+                if message.frameInfo.isMainFrame, isEveryome(message.frameInfo.request.url) { onUpdate?() }
+                return
+            }
             guard message.name == "everyomePrint", let v = message.webView, let w = v.window else { return }
             let info = NSPrintInfo.shared.copy() as! NSPrintInfo
             info.horizontalPagination = .fit

@@ -1,7 +1,8 @@
 @echo off
 rem Everyome for Windows: set up, repair or update Everyome's own Python with the uv next to this file.
 rem   setup.cmd            first install (run by Everyome-Setup.exe): at least this installer's Everyome version
-rem   setup.cmd --update   newest Everyome from PyPI (the "Update Everyome" Start menu item); also repairs
+rem   setup.cmd --update   newest Everyome from PyPI, then opens it (the "Update Everyome" Start menu item and the
+rem                        Update button in Everyome, core/updates.py); also repairs
 rem Everything goes in this folder (python\, env\, cache\); nothing needs an administrator. The log is
 rem %USERPROFILE%\.everyome\logs\setup.log. Created by Helen R Horkan PhD. GPL-3.0-or-later.
 setlocal
@@ -48,8 +49,10 @@ echo.
 "%HERE%uv.exe" venv --allow-existing --python 3.12 "%HERE%env" || goto failed
 "%HERE%uv.exe" pip install --python "%HERE%env\Scripts\python.exe" --upgrade "everyome[all,window]" || goto failed
 echo.
-echo Everyome is up to date. Open it from the Start menu.
-pause
+echo Everyome is up to date. Opening it again...
+rem Intent: the page's Update button and the Start menu item both end with Everyome open, as the user left it.
+start "" /D "%USERPROFILE%" "%HERE%env\Scripts\pythonw.exe" -X utf8 -m everyome --window
+timeout /t 5 /nobreak >nul
 exit /b 0
 
 :failed

@@ -7,6 +7,8 @@ import pytest
 # Institute's policy for AI-started processes), they must carry its name, so the suite runs with the Claude prefix. Set
 # EVERYOME_JOB_PREFIX yourself to test with another (test_slurm checks the empty default separately).
 os.environ.setdefault("EVERYOME_JOB_PREFIX", "Claude")
+# Intent: the suite never asks PyPI for Everyome's newest version (tests/test_updates.py turns the check on itself).
+os.environ.setdefault("EVERYOME_NO_UPDATE_CHECK", "1")
 
 # Intent: the fixture community module carries its own tests; they run in the registry's CI, not here.
 collect_ignore_glob = ["fixtures/*"]

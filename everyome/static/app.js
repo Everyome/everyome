@@ -782,11 +782,13 @@ VIEWS.prefs = async el => {
     <h2>Analyses</h2><div class="card"><p>${ST.state.connected ? `Connected to <b>${esc(ST.state.label)}</b>.` : "Not connected to a computer or cluster yet."}</p>
       <div class="row"><button class="btn small" data-go="connect">Connection</button></div></div>
     <h2>Phone and iPad</h2><div class="card" id="pocket"><p class="small muted">Loading…</p></div>
+    <h2>Updates</h2><div class="card" id="updates"><p class="small muted">Loading…</p></div>
     ${appearanceHtml()}
     <h2>Stop Everyome</h2><div class="card"><p>Quit stops Everyome on this computer. Your projects and lab book are saved.</p>
       <div class="row"><button type="button" class="btn small" id="quit">Quit Everyome</button></div></div>`;
   wireAppearance();
   pocketCard($("#pocket", el));
+  updatesCard($("#updates", el));
   $("#nbsave", el).onclick = e => guarded(e.currentTarget, async () => {
     await api("/api/notebook/root", { method: "POST", body: { path: $("#nbroot", el).value.trim() }, headers: { "x-everyome": "notebook" } });
     toast("The lab book now lives in that folder.", true);
@@ -1184,6 +1186,95 @@ async function initThemes() {
   applyTheme(false);
 }
 
+// ------------------------------------------------------------------ updates
+// Intent: tell people when a newer Everyome is out (core/updates.py asks PyPI about once a day) and update it the way
+// this copy was installed: the Mac app updates itself, the Windows app runs Update Everyome, other installs get the
+// one command to run. "Later" hides the notice for that version for three days.
+const UPDATE = { info: null };
+const releaseNotes = v => `https://github.com/Everyome/everyome/releases/tag/v${encodeURIComponent(v)}`;
+const macBridge = () => window.webkit?.messageHandlers?.everyomeUpdate;
+async function checkForUpdate(force = false) {
+  if (POCKET) return null;
+  try { UPDATE.info = await api(`/api/update${force ? "?force=true" : ""}`); } catch { return null; }
+  drawUpdateBar();
+  return UPDATE.info;
+}
+function updateLater(v) {
+  try { const l = JSON.parse(localStorage.getItem("everyome-update-later") || "null"); return l && l.v === v && Date.now() < l.until; }
+  catch { return false; }
+}
+function drawUpdateBar() {
+  const bar = $("#update-bar"), u = UPDATE.info;
+  if (!bar) return;
+  if (!u?.available || updateLater(u.latest)) { bar.hidden = true; bar.innerHTML = ""; return; }
+  bar.innerHTML = `<p><b>Everyome ${esc(u.latest)} is available.</b> You have ${esc(u.current)}.
+      <a href="${releaseNotes(u.latest)}" target="_blank" rel="noopener">What's new</a></p>
+    <div class="row"><button type="button" class="btn primary small" data-update>Update</button><button type="button" class="btn small" id="update-later">Later</button></div>`;
+  bar.hidden = false;
+  $("#update-later", bar).onclick = () => {
+    localStorage.setItem("everyome-update-later", JSON.stringify({ v: u.latest, until: Date.now() + 3 * 864e5 }));
+    drawUpdateBar();
+  };
+}
+async function updateNow() {
+  const u = UPDATE.info;
+  if (!u) return;
+  const keep = "Your projects and lab book stay as they are, and jobs on the cluster keep running.";
+  if (u.kind === "mac-app" && macBridge()) { macBridge().postMessage(null); return; }   // the app asks, then updates
+  if (u.kind === "windows-app") {
+    const ok = await modal("Update Everyome", `<p>Everyome closes, gets version ${esc(u.latest)}, and opens again by itself.
+      This takes a few minutes; a window shows how it's going.</p><p>${keep}</p>`,
+      [{ text: "Cancel", value: false }, { text: "Update", value: true, primary: true }]);
+    if (!ok) return;
+    const pending = window.Everyome.unsaved?.();
+    if (pending) { toast(`Save your changes in ${pending.what} first.`); return; }
+    try { await api("/api/update/apply", { method: "POST", headers: { "x-everyome": "update" } }); }
+    catch (e) { toast(e.message); return; }
+    document.body.innerHTML = `<main class="stopped"><h1>Updating Everyome</h1>
+      <p>Everyome opens again when the update is done. You can close this window.</p></main>`;
+    return;
+  }
+  // Intent: pip, install.sh and conda installs: the same Python Everyome runs in, so the command is always the right one.
+  const cmd = u.command || `pip install --upgrade "everyome[all]"`;
+  const r = await modal("Update Everyome", `<p>To get Everyome ${esc(u.latest || "")}, quit Everyome, then run this in a terminal
+      (Terminal on a Mac, Command Prompt on Windows), and open Everyome again:</p>
+    <pre class="script" id="upcmd">${esc(cmd)}</pre><p class="small muted">${keep}</p>`,
+    [{ text: "Close", value: false }, { text: "Copy the command", value: true, primary: true }]);
+  if (r) { try { await navigator.clipboard.writeText(cmd); toast("Copied.", true); } catch { toast("Select the command and copy it."); } }
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-update]")) updateNow(); });
+// Settings → Updates: the version, a Check now button, and the daily check on or off.
+async function updatesCard(box) {
+  const H = { "x-everyome": "update" };
+  const draw = u => {
+    const how = { "mac-app": "The Everyome app updates itself (also Everyome → Update Everyome… in the menu bar).",
+      "windows-app": "Update installs the newest version and opens Everyome again (also Update Everyome in the Start menu).",
+      "source": "This copy runs from a source folder (git), so it isn't checked; update it with git.",
+      "pip": "Update shows the command that updates this copy." }[u.kind] || "";
+    const state = u.blocked ? "Checking for updates is turned off for this computer (EVERYOME_NO_UPDATE_CHECK)."
+      : !u.wanted ? "Checking for updates is off."
+      : u.available ? `<b>Everyome ${esc(u.latest)} is available.</b> <a href="${releaseNotes(u.latest)}" target="_blank" rel="noopener">What's new</a>`
+      : u.latest ? "This is the newest version."
+      : u.problem ? esc(u.problem) + " Everyome tries again later." : "";
+    box.innerHTML = `<p>You have Everyome <b>${esc(u.current)}</b>. ${state}</p><p class="small muted">${esc(how)}</p>
+      <label class="check"><input type="checkbox" id="upwant" ${u.wanted ? "checked" : ""} ${u.blocked ? "disabled" : ""}>
+        Check for a new version once a day</label>
+      <p class="small muted">The check asks pypi.org for Everyome's newest version number and sends nothing about you or your work.</p>
+      <div class="row">${u.available ? '<button type="button" class="btn primary small" data-update>Update</button>' : ""}
+        <button type="button" class="btn small" id="upnow" ${u.enabled ? "" : "disabled"}>Check now</button></div>`;
+    $("#upwant", box).onchange = e => guarded(e.target, async () => {
+      await api("/api/update/check", { method: "POST", body: { on: e.target.checked }, headers: H });
+      draw(await checkForUpdate() || u);
+    });
+    $("#upnow", box).onclick = e => guarded(e.currentTarget, async () => {
+      const n = await checkForUpdate(true);
+      if (n) { draw(n); toast(n.available ? `Everyome ${n.latest} is available.` : n.problem || "This is the newest version.", !n.problem); }
+    });
+  };
+  const u = UPDATE.info || await checkForUpdate();
+  if (u) draw(u); else box.innerHTML = `<p class="small muted">Couldn't read the update settings.</p>`;
+}
+
 // ------------------------------------------------------------------ quit
 // Intent: started from the icon there is no terminal to press Ctrl+C in, so the app can stop itself.
 async function quitApp() {
@@ -1216,4 +1307,6 @@ document.addEventListener("click", e => { if (e.target.closest("#quit")) quitApp
   ST.suites = await api("/api/suites");
   await refreshState();
   go("home");
+  // Intent: after the page is up, so a slow or absent network never delays opening Everyome.
+  checkForUpdate();
 })();

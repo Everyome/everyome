@@ -98,6 +98,9 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
         p.arguments = ["-m", "everyome", "--no-browser", "--port", "\(Runner.port)"]
         var env = ProcessInfo.processInfo.environment
         env["EVERYOME_POCKET_BEHIND_APP"] = "1"   // Python listens on 127.0.0.1 only; this app faces the network
+        // Intent: tells the page this app updates Everyome (its Update button asks the app); not for a chosen Python,
+        // which the user updates the way they installed it.
+        if pythonPath == Setup.python.path { env["EVERYOME_APP"] = "mac" } else { env.removeValue(forKey: "EVERYOME_APP") }
         p.environment = env
         p.standardOutput = out
         p.standardError = out
@@ -141,7 +144,10 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func showWindow() {
-        if windows == nil { windows = WebWindows(home: Runner.url) }
+        if windows == nil {
+            windows = WebWindows(home: Runner.url)
+            windows?.onUpdate = { [weak self] in self?.update() }   // the page's Update button (a newer Everyome is out)
+        }
         windows?.showMain()
     }
 
