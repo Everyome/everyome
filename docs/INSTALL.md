@@ -93,7 +93,7 @@ step-by-step guide instead.
 ```bash
 conda create -n everyome python=3.12
 conda activate everyome
-pip install "everyome[all]==0.1.0a12"
+pip install "everyome[all]==0.1.0a13"
 everyome
 ```
 
@@ -121,7 +121,7 @@ Everyome normally opens as a tab in your browser. If you would rather it had its
 add the `window` extra and start it with `--window`:
 
 ```bash
-pip install "everyome[window]==0.1.0a12"
+pip install "everyome[window]==0.1.0a13"
 everyome --window
 ```
 
@@ -226,7 +226,7 @@ The prompt now starts with `(everyome)`. That tells you Everyome's environment i
 ### 4. Install Everyome (once)
 
 ```bash
-pip install "everyome[all]==0.1.0a12"
+pip install "everyome[all]==0.1.0a13"
 ```
 
 This downloads Everyome and everything it needs, and takes a few minutes. It prints a lot; yellow warnings are
