@@ -31,5 +31,10 @@
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<!-- Intent: a protocol being run shows its step and timer on the Lock Screen and in the Dynamic Island. -->
+	<key>NSSupportsLiveActivities</key><true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Everyome rings when a timer in a protocol you're running is up, even if your phone is locked or on silent.</string>
+	<key>EveryomeAppGroup</key><string>group.app.everyome</string>
 </dict>
 </plist>

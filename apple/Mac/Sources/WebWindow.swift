@@ -12,6 +12,8 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
     private var popups: [NSWindow] = []   // kept alive until closed
     /// The page's Update button, when a newer Everyome is out (app.js updateNow → everyomeUpdate).
     var onUpdate: (() -> Void)?
+    /// A protocol run changed (notebook.js nbNative → everyomeRun): timers and widgets (MacRunCenter).
+    var onRun: (([String: Any]) -> Void)?
 
     init(home: URL) { self.home = home }
 
@@ -25,6 +27,7 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
             injectionTime: .atDocumentStart, forMainFrameOnly: false))
         ucc.add(self, name: "everyomePrint")
         ucc.add(self, name: "everyomeUpdate")
+        ucc.add(self, name: "everyomeRun")
         c.userContentController = ucc
         c.preferences.javaScriptCanOpenWindowsAutomatically = true   // the protocol's Print opens a window
         return c
@@ -66,6 +69,17 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
     }
 
     func reload() { (main?.contentView as? WKWebView)?.reload() }
+
+    /// A widget or notification asked for a page (everyome://open/notebook, /tools, /run).
+    private var pendingPage: String?
+    func open(page: String) {
+        let loaded = (main?.contentView as? WKWebView).map { !$0.isLoading } ?? false
+        showMain()
+        guard loaded else { pendingPage = page; return }   // opened when the page has loaded (didFinish)
+        (main?.contentView as? WKWebView)?.callAsyncJavaScript(
+            "window.Everyome && Everyome.openFromApp && Everyome.openFromApp(page)",
+            arguments: ["page": page], in: nil, in: .page) { _ in }
+    }
 
     // MARK: Where links go
 
@@ -152,6 +166,7 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView.window === main, let p = pendingPage { pendingPage = nil; open(page: p) }
         if let t = webView.title, !t.isEmpty, webView.window !== main { webView.window?.title = t }
     }
 
@@ -204,6 +219,11 @@ final class WebWindows: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownload
             // Intent: only Everyome's own page (127.0.0.1) can ask the app to update.
             if message.name == "everyomeUpdate" {
                 if message.frameInfo.isMainFrame, isEveryome(message.frameInfo.request.url) { onUpdate?() }
+                return
+            }
+            if message.name == "everyomeRun" {
+                if message.frameInfo.isMainFrame, isEveryome(message.frameInfo.request.url),
+                   let m = message.body as? [String: Any] { onRun?(m) }
                 return
             }
             guard message.name == "everyomePrint", let v = message.webView, let w = v.window else { return }

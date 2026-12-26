@@ -36,6 +36,22 @@ iPad, so there is nothing to print. The protocol itself is never changed.
 - Tap a step to tick it; the time is noted next to it. Tick boxes and numbered steps can both be ticked.
 - Write `____` (three or more underscores) in a protocol wherever something is to be filled in at the bench, such as
   a concentration or a lot number: in a run each one becomes a box to type in. Table cells can be filled in too.
+- **Timers.** A step or paragraph that gives a time ("incubate 30 min at 37 °C", "spin 1 h 30 min", "5–10 min on
+  ice", which uses the first number) gets a ⏱ button for each time in it; **⏱ Timer…** at the bottom sets any other
+  time for the step you're on. Running timers count down at the bottom of the page, with **+1 min** and **Stop**. When
+  one is up, Everyome chimes and the timer turns gold until you press **OK**. Each timer is written into its step
+  ("⏱ 30 min, 10:02–10:32", or "stopped at"), so the saved run records the timings. Timers keep going through a
+  reload, another page or a closed app.
+  - **iPhone and iPad:** while a protocol is running, its step ("18. Wash") and the next timer show on the Lock Screen
+    and in the Dynamic Island (a Live Activity; iOS asks once whether to allow it). Timers ring like the Clock app's
+    timers, even when the phone is locked or on silent (iOS 26 and later, once you allow Everyome's alarms); on older
+    iOS, or if alarms aren't allowed, a notification with a sound.
+  - **Mac app:** a notification with a sound, even with the window closed.
+  - **Browser:** a chime and, if the browser allows Everyome's notifications, a notification while the tab is hidden.
+- **Widgets.** Everyome has a widget for the iPhone and iPad (Home Screen and Lock Screen) and for the Mac (desktop
+- **Apple Watch.** Everyome on the watch shows the protocol you're running on your iPhone: the step and each timer counting down. The run also shows in the watch's Smart Stack, and the iPhone's alarm reaches the watch when a timer is up.
+  and Notification Centre). It shows the protocol you're running, its step and its timer; with nothing running, it
+  opens the lab book or Bench tools. Add it as you would any widget, and look for Everyome.
 - **Notes** at the bottom is for anything that changed or went wrong.
 - The run is kept on the device as you go, so a reload, a flat battery or **Leave for now** loses nothing; the
   protocol's button then reads **Carry on with the run**. **Start again** clears it.

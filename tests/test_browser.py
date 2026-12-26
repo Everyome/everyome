@@ -390,6 +390,36 @@ def test_running_a_protocol(page):
     assert page.errors == []
 
 
+def test_run_timers(page):
+    """Steps that give a time get a timer button; the timer counts down, rings, and its times are written into the step
+    and kept in the saved run. Times in the text are read sensibly (ranges, '1 h 30 min', not '70S' or '1 H2O')."""
+    proj = f"Timer test {uuid.uuid4().hex[:6]}"
+    hdr = {"x-everyome": "notebook"}
+    assert page.request.post("/api/notebook/folder", data={"parent": "", "name": proj}, headers=hdr).ok
+    body = "<ol><li>Mix</li><li><b>Incubate</b> 2 s at room temperature</li></ol><p>Spin 10 min at 4 °C.</p>"
+    assert page.request.post("/api/notebook/entry", data={"folder": proj, "type": "protocol", "title": "Quick spin", "html": body, "tags": []}, headers=hdr).ok
+    area(page, "Lab book")
+    got = page.evaluate("""() => [nbDurations('Incubate 30 min at 37 °C'), nbDurations('Spin 1 h 30 min, then 5–10 min on ice'),
+        nbDurations('70S ribosomes in 1 H2O, 5 samples'), nbDurations('Wait 90 s'), nbDurText(5400)]""")
+    assert got == [[1800], [5400, 300], [], [90], "1 h 30 min"]
+    assert page.evaluate("() => { const li = document.createElement('li'); li.dataset.n = '18'; li.innerHTML = '<b>Wash</b> twice in PBS, 5 min each'; return nbStepLabel(li); }") == "18. Wash"
+    page.locator("#side [data-folder]", has_text=proj).click()
+    page.locator("[data-entry]", has_text="Quick spin").click()
+    page.locator("#nbrun").click()
+    page.wait_for_selector("#runsheet li.nb-step")
+    assert page.locator("#runsheet .nbtimer-go button").count() == 2   # the step, and the paragraph
+    page.locator("#runsheet .nbtimer-go button", has_text="2 s").click()
+    page.wait_for_selector(".runtimer b:text('2. Incubate')")
+    page.wait_for_selector(".runtimer.rang", timeout=6000)
+    assert "2 s, " in page.locator("#runsheet .nb-timer").inner_text()
+    page.locator(".runtimer [data-tact=seen]").click()
+    assert page.locator(".runtimer").count() == 0
+    page.locator("#runsave").click()
+    page.wait_for_function("() => document.querySelector('#page h1')?.textContent === 'Quick spin (run)'")
+    assert page.locator("#nbsheet .nb-timer", has_text="2 s,").count() == 1
+    assert page.locator("#nbsheet .nbtimer-go").count() == 0
+    assert page.errors == []
+
 def test_bench_tools(page):
     """Each calculator and the recipes open and give the expected answer for their starting values."""
     area(page, "Bench tools")

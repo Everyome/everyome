@@ -19,13 +19,19 @@ OUT="$(mkdir -p "${1:-build/installers}" && cd "${1:-build/installers}" && pwd)"
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' everyome/__init__.py)
 echo "Building Everyome for Mac (Everyome $VERSION) into $OUT"
 
-# 1. The app, for both kinds of Mac, unsigned for now (uv goes in before signing).
+# 1. The app, for both kinds of Mac, unsigned for now (uv goes in before signing). The team ID (from the Developer ID
+#    name, "… (TEAMID)") names the app group the app and its widgets share: <team>.app.everyome, or app.everyome ad hoc.
+TEAM=$(printf '%s' "${MAC_SIGN_IDENTITY:-}" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
 (cd apple && xcodegen generate --quiet)
 rm -rf "$OUT/xcode"
 xcodebuild -project apple/Everyome.xcodeproj -target EveryomeMac -configuration Release \
     SYMROOT="$OUT/xcode" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
-    EVERYOME_VERSION="$VERSION" -quiet build
+    DEVELOPMENT_TEAM="$TEAM" EVERYOME_VERSION="$VERSION" -quiet build
 APP="$OUT/xcode/Release/Everyome.app"
+WIDGETS="$APP/Contents/PlugIns/EveryomeWidgets.appex"
+# The widgets' entitlements with the group filled in (Xcode would do this; here the app is signed by hand).
+WENT="$OUT/widgets.entitlements"
+sed "s/\$(TeamIdentifierPrefix)/${TEAM:+$TEAM.}/" apple/Widgets/Mac.entitlements > "$WENT"
 
 # 2. uv, checked against installers/uv.json, next to the app's own program.
 python3 installers/fetch_uv.py mac "$APP/Contents/MacOS" >/dev/null
@@ -35,10 +41,12 @@ cp installers/LICENSE-uv LICENSE "$APP/Contents/Resources/"
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
     sign=(codesign --force --options runtime --timestamp --sign "$MAC_SIGN_IDENTITY")
     "${sign[@]}" "$APP/Contents/MacOS/uv"
+    "${sign[@]}" --entitlements "$WENT" "$WIDGETS"
     "${sign[@]}" --entitlements apple/Mac/Everyome.entitlements "$APP"
 else
     echo "No MAC_SIGN_IDENTITY: ad-hoc signature (people will see Apple's 'could not verify' warning once)."
     codesign --force --sign - "$APP/Contents/MacOS/uv"
+    codesign --force --sign - --entitlements "$WENT" "$WIDGETS"
     codesign --force --sign - --entitlements apple/Mac/Everyome.entitlements "$APP"
 fi
 codesign --verify --strict --verbose=1 "$APP"

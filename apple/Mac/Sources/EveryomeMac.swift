@@ -65,6 +65,8 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         NSApp.setActivationPolicy(.regular)   // Dock icon and menu bar, like any Mac app
+        MacRunCenter.shared.start()
+        RunOpener.handler = { [weak self] page in self?.open(page: page) }
         Task { await start() }
     }
 
@@ -147,6 +149,8 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
         if windows == nil {
             windows = WebWindows(home: Runner.url)
             windows?.onUpdate = { [weak self] in self?.update() }   // the page's Update button (a newer Everyome is out)
+            windows?.onRun = { MacRunCenter.shared.handle($0) }     // timers and widgets of a protocol run
+            if let p = pendingPage { pendingPage = nil; windows?.open(page: p) }
         }
         windows?.showMain()
     }
@@ -258,6 +262,19 @@ final class Runner: NSObject, NSApplicationDelegate, ObservableObject {
         _ = try? await URLSession.shared.data(for: r)
         for _ in 0..<50 where p.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
         if p.isRunning { p.terminate() }
+    }
+
+    // MARK: Widget links (everyome://open/notebook, /tools, /run)
+
+    private var pendingPage: String?
+
+    func application(_ app: NSApplication, open urls: [URL]) {
+        guard let page = urls.compactMap(RunLink.page).first else { return }
+        open(page: page)
+    }
+
+    func open(page: String) {
+        if let windows { windows.open(page: page) } else { pendingPage = page }   // still starting: after the window opens
     }
 
     // MARK: Window and quitting

@@ -15,6 +15,13 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
 	<!-- The Everyome version first launch installs at least (installers/mac/build.sh sets it; Setup.swift reads it). -->
 	<key>EveryomeVersion</key><string>$(EVERYOME_VERSION)</string>
+	<!-- Intent: where the app leaves the run in progress for its widgets (RunStore), and the links they open. -->
+	<key>EveryomeAppGroup</key><string>$(TeamIdentifierPrefix)app.everyome</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>app.everyome.open</string>
+		<key>CFBundleURLSchemes</key><array><string>everyome</string></array>
+	</dict></array>
 	<key>NSHumanReadableCopyright</key><string>Created by Helen R Horkan PhD. GPL-3.0-or-later.</string>
 </dict>
 </plist>

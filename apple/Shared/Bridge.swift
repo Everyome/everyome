@@ -1,5 +1,5 @@
 // Everyome Pocket: the bridge between pocket.js and the app (window.webkit.messageHandlers.everyome).
-// pocket.js sends {kind: "request" | "info" | "scan" | "unpaired"} and awaits a reply. Sync requests are
+// pocket.js sends {kind: "request" | "info" | "scan" | "unpaired" | "print"} and notebook.js {kind: "run"} and awaits a reply. Sync requests are
 // sent by PinnedClient, so the web page itself never makes network calls.
 import Foundation
 import WebKit
@@ -12,6 +12,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     var onScan: (() -> Void)?
     /// Called for window.print(); call the completion when the print sheet closes.
     var onPrint: ((@escaping () -> Void) -> Void)?
+    /// A protocol run changed (notebook.js nbNative): the app updates its Live Activity, alarms and widgets.
+    var onRun: (([String: Any]) async -> Void)?
 
     var link: MacLink? = MacLink.load() { didSet { client?.close(); client = link.map(PinnedClient.init) } }
     private lazy var client: PinnedClient? = link.map(PinnedClient.init)
@@ -58,6 +60,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "print":
             guard let onPrint else { return (nil, "Printing isn't available here.") }
             onPrint { [weak self] in self?.webView?.evaluateJavaScript("dispatchEvent(new Event('afterprint'))") }
+            return (["ok": true], nil)
+        case "run":
+            await onRun?(m)
             return (["ok": true], nil)
         case "unpaired":
             MacLink.forget()

@@ -49,10 +49,29 @@ final class PocketModel: ObservableObject {
         bridge.webView = web
         bridge.onScan = { [weak self] in self?.scanning = true }
         bridge.onPrint = { [weak self] done in guard let self else { return done() }; self.delegate.print(self.web, done: done) }
+        bridge.onRun = { m in await RunCenter.shared.handle(m) }
+        _ = RunCenter.shared   // Intent: the watch gets the runs as soon as the app starts
+        delegate.onLoaded = { [weak self] in
+            guard let self, let p = self.pendingPage else { return }
+            self.pendingPage = nil
+            self.show(page: p)
+        }
         web.load(URLRequest(url: WebBundle.start))
     }
 
+    private var pendingPage: String?
+
+    private func show(page: String) {
+        web.callAsyncJavaScript("window.Everyome && Everyome.openFromApp && Everyome.openFromApp(page)",
+                                arguments: ["page": page], in: nil, in: .page) { _ in }
+    }
+
     func open(_ url: URL) {
+        // Intent: widget and Live Activity taps (everyome://open/notebook, /tools, /run) open that page.
+        if let page = RunLink.page(url) {
+            if delegate.loaded { show(page: page) } else { pendingPage = page }   // cold start: once the page has loaded
+            return
+        }
         let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         if !bridge.open(url, deviceName: name) {
             web.evaluateJavaScript("window.toast && toast('That code isn\\'t an Everyome pairing code.')")

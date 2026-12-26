@@ -1306,7 +1306,9 @@ document.addEventListener("click", e => { if (e.target.closest("#quit")) quitApp
   ST.modules = (await api("/api/modules")).modules.map(m => ({ ...m, fields_all: [...m.inputs, ...m.params] }));
   ST.suites = await api("/api/suites");
   await refreshState();
-  go("home");
+  // Intent: a widget or Live Activity link that came in while Everyome was starting opens its page instead of Home.
+  const first = window.Everyome.startPage; window.Everyome.started = true;
+  first ? first() : go("home");
   // Intent: after the page is up, so a slow or absent network never delays opening Everyome.
   checkForUpdate();
 })();

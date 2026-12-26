@@ -746,6 +746,129 @@ function nbRunPrepare(html) {
 }
 const nbTickable = li => li && (li.classList.contains("nb-step") || li.parentElement?.matches("ul.nb-check"));
 
+// ------------------------------------------------------------------ timers in a run
+// Intent: a step that says how long something takes ("incubate 30 min at 37 °C", "spin 1 h 30 min") gets a timer
+// button. A timer is written into the step (when it ran), so the saved run records the timings. Timers live in the
+// run kept on this device, so they carry on through a reload or another page. In the apps they are also handed to
+// the system: on iPhone and iPad a Live Activity (Dynamic Island, Lock Screen) and an alarm that rings when the phone
+// is locked or silenced (AlarmKit, iOS 26 and later; a notification before that); on the Mac a notification.
+const NB_UNIT = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, min: 60, mins: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600 };
+// Units are lower case on purpose: "70S ribosomes" and "1 H2O" are not times. A range ("5–10 min") gives its first number.
+const NB_DUR = /(\d+(?:[.,]\d+)?)(?:\s*(?:–|—|-|to)\s*\d+(?:[.,]\d+)?)?\s*(seconds?|secs?|s|minutes?|mins?|min|hours?|hrs?|hr|h)(?![A-Za-zµ\d])/g;
+function nbDurations(text) {
+  const hits = [...String(text).matchAll(NB_DUR)].map(m => ({ at: m.index, to: m.index + m[0].length, secs: parseFloat(m[1].replace(",", ".")) * NB_UNIT[m[2]], unit: NB_UNIT[m[2]] }));
+  const out = [];
+  hits.forEach(h => {
+    const last = out[out.length - 1];
+    // Intent: "1 h 30 min" is one time, not two.
+    if (last && last.unit > h.unit && /^\s*(and\s*)?$/.test(text.slice(last.to, h.at))) { last.secs += h.secs; last.to = h.to; last.unit = h.unit; }
+    else out.push({ ...h });
+  });
+  const seen = new Set();
+  return out.map(h => Math.round(h.secs)).filter(s => s >= 1 && s <= 72 * 3600 && !seen.has(s) && seen.add(s)).slice(0, 3);
+}
+function nbDurText(secs) {
+  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = Math.round(secs % 60);
+  return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(" ") || "0 s";
+}
+const nbLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const nbUid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join(""); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+
+// A step's own words (not its sub-steps, times or buttons).
+function nbStepText(li) {
+  const c = li.cloneNode(true);
+  c.querySelectorAll("ul,ol,.nb-time,.nb-timer,.nbtimer-go").forEach(x => x.remove());
+  c.querySelectorAll("input.nbblank").forEach(i => i.replaceWith(i.value || "…"));
+  return c.textContent.replace(/\s+/g, " ").trim();
+}
+// What the Lock Screen and Dynamic Island show for a step: its number and the first few words ("18. Wash").
+// A step that starts in bold ("<b>Wash</b> twice in PBS") is named by the bold words.
+function nbStepLabel(li) {
+  const lead = li.firstElementChild, txt = nbStepText(li);
+  let name = lead && /^(B|STRONG)$/.test(lead.tagName) && txt.startsWith(lead.textContent.trim()) ? lead.textContent.trim() : txt.split(/[,.;:(]| – | - /)[0].trim();
+  if (name.length > 28) name = name.slice(0, 28).replace(/\s+\S*$/, "") + "…";
+  return (li.dataset.n ? `${li.dataset.n}. ` : "") + (name || "Step");
+}
+
+// Sound and system alerts in the page (the apps' own alarms ring even when the page isn't showing).
+let NB_AUDIO = null;
+function nbChime() {
+  try {
+    NB_AUDIO = NB_AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+    const a = NB_AUDIO, t0 = a.currentTime;
+    for (let i = 0; i < 6; i++) {
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = i % 2 ? 660 : 880; o.connect(g); g.connect(a.destination);
+      const t = t0 + i * 0.35; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.start(t); o.stop(t + 0.32);
+    }
+  } catch { /* no sound here */ }
+}
+const nbNativeHandler = () => window.webkit?.messageHandlers?.everyome || window.webkit?.messageHandlers?.everyomeRun || null;
+// Intent: tell the app (iPhone, iPad or Mac) what the run looks like now; it keeps the Live Activity, widgets and
+// alarms in step. The same message again changes nothing, so it is sent only when something changed.
+const NB_SENT = {};
+function nbNative(path, state) {
+  const h = nbNativeHandler(); if (!h) return;
+  const msg = { kind: "run", run: path, ...state }, key = JSON.stringify(msg);
+  if (NB_SENT[path] === key) return;
+  NB_SENT[path] = key;
+  try { const p = h.postMessage(msg); p && p.catch && p.catch(() => {}); } catch { /* not inside an app */ }
+}
+// The run as the app shows it: the protocol, the step being worked on, and the timers still to go.
+function nbRunState(d, sheet) {
+  const all = [...sheet.querySelectorAll("li")].filter(nbTickable), n = all.filter(li => li.dataset.checked === "true").length;
+  const next = all.find(li => li.dataset.checked !== "true");
+  return { action: "update", title: d.title || "", step: next ? nbStepLabel(next) : all.length ? "All steps ticked" : "",
+    progress: all.length ? `${n} of ${all.length}` : "", started: Date.parse(d.started) || Date.now(),
+    timers: (d.timers || []).filter(t => !t.done).map(t => ({ id: t.id, label: t.label, what: nbDurText(t.secs), start: t.start, end: t.end })) };
+}
+function nbAlert(t, title) {
+  // Intent: a timer that rang while Everyome was closed was already announced by the system; only note it.
+  if (Date.now() - t.end > 60000) return;
+  nbChime();
+  toast(`Time's up: ${t.label} (${nbDurText(t.secs)})`, true);
+  if (!nbNativeHandler() && window.Notification?.permission === "granted" && document.hidden) {
+    try { new Notification(`Time's up: ${t.label}`, { body: `${nbDurText(t.secs)} timer · ${title || "Everyome"}`, tag: t.id }); } catch { /* ignore */ }
+  }
+}
+// The note in the step: "⏱︎ 30 min from 10:02", then "⏱︎ 30 min, 10:02–10:32" when it rings.
+function nbTimerNote(t) {
+  const from = nbClock(new Date(t.start).toISOString()), to = nbClock(new Date(t.stopped || t.end).toISOString());
+  return t.stopped ? `⏱︎ ${nbDurText(t.secs)} from ${from}, stopped at ${to}` : t.done ? `⏱︎ ${nbDurText(t.secs)}, ${from}–${to}` : `⏱︎ ${nbDurText(t.secs)} from ${from}`;
+}
+// Intent: a timer can ring while its run isn't on screen; the run kept on the device is changed instead.
+function nbFinishStored(path, ids) {
+  const d = nbRunDraft(path); if (!d) return;
+  const box = document.createElement("div"); box.innerHTML = d.sheet;
+  (d.timers || []).forEach(t => { if (ids.includes(t.id)) { t.done = true; const sp = box.querySelector(`.nb-timer[data-timer="${t.id}"]`); if (sp) sp.textContent = nbTimerNote(t); } });
+  d.sheet = box.innerHTML;
+  try { localStorage.setItem(nbRunKey(path), JSON.stringify(d)); } catch { /* storage full: the alert still showed */ }
+  nbNative(path, nbRunState(d, box));
+}
+function nbTimersTick() {
+  const now = Date.now();
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i); if (!key?.startsWith("everyome-run:")) continue;
+    const path = key.slice(13), d = nbRunDraft(path), due = (d?.timers || []).filter(t => !t.done && t.end <= now);
+    if (!due.length) continue;
+    if (NB.runLive?.path === path) NB.runLive.ring(due.map(t => t.id));
+    else { due.forEach(t => nbAlert(t, d.title)); nbFinishStored(path, due.map(t => t.id)); }
+  }
+  NB.runLive?.draw();
+}
+setInterval(nbTimersTick, 1000);
+// Intent: when the app opens again, it hears about runs that still have timers going (a Live Activity may need them).
+setTimeout(() => {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i); if (!key?.startsWith("everyome-run:")) continue;
+    const path = key.slice(13), d = nbRunDraft(path);
+    if ((d?.timers || []).some(t => !t.done)) { const box = document.createElement("div"); box.innerHTML = d.sheet; nbNative(path, nbRunState(d, box)); }
+  }
+}, 500);
+
 async function nbRun(el) {
   const path = NB.run, key = nbRunKey(path);
   const b = await api(`/api/notebook/protocol-block?path=${encodeURIComponent(path)}`);
@@ -753,30 +876,84 @@ async function nbRun(el) {
   let d = nbRunDraft(path);
   if (!d) d = { started: new Date().toISOString(), version: b.version, sheet: nbRunPrepare(snap.querySelector(".nb-snap")?.innerHTML || ""), notes: "",
     folder: path.split("/").slice(0, -1).join("/") };
+  d.title = b.title; d.timers = d.timers || [];
   const opts = nbFolderOptions(NB.tree || []);
   el.innerHTML = `<div class="kicker"><span class="medal" aria-hidden="true">✎</span><span class="label">Running a protocol</span></div>
     <h1>${esc(b.title)}</h1>
     <p class="small muted">Version ${esc(d.version)} · started ${esc(nbDay(d.started))}, ${esc(nbClock(d.started))}${d.version !== b.version ? ` · <b>the protocol has changed since this run started</b> (now version ${esc(b.version)}); this run keeps the version it began with` : ""}</p>
-    <p class="small nbnoprint">Tap a step to tick it. Fill in the boxes and table cells as you go. Your progress stays on this device until you save it to the lab book.</p>
+    <p class="small nbnoprint">Tap a step to tick it. Fill in the boxes and table cells as you go. Steps that give a time have a ⏱︎ button that starts a timer for it. Your progress stays on this device until you save it to the lab book.</p>
     <div class="nbsheet"><div class="nbdoc nbrun" id="runsheet"></div></div>
     <h2>Notes</h2><textarea class="runnotes" id="runnotes" placeholder="Anything that changed or went wrong: lot numbers, timings, observations"></textarea>
     <label class="field" style="margin-top:12px;max-width:520px"><span>File the run in</span><select id="runfolder">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === d.folder ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-    <div class="runbar"><span class="prog" id="runprog"></span>
-      <button class="btn" id="runleave">Leave for now</button><button class="btn" id="runreset">Start again</button>
-      <button class="btn primary" id="runsave">Save to lab book</button></div>`;
+    <div class="runbar" id="runbar"><div class="runtimers" id="runtimers" aria-live="polite"></div><span class="prog" id="runprog"></span>
+      <button class="btn" id="runtimer" title="A timer for the step you're on">⏱︎ Timer…</button><button class="btn" id="runleave"><span class="wide">Leave for now</span><span class="narrow">Leave</span></button><button class="btn" id="runreset"><span class="wide">Start again</span><span class="narrow">Restart</span></button>
+      <button class="btn primary" id="runsave"><span class="wide">Save to lab book</span><span class="narrow">Save</span></button></div><div class="runspace" id="runspace"></div>`;
   const sheet = $("#runsheet", el), notes = $("#runnotes", el), folderSel = $("#runfolder", el);
+  // Intent: on phones the bar is fixed to the bottom of the screen; keep the page's end clear of it as it grows with timers.
+  const bar = $("#runbar", el), space = $("#runspace", el);
+  if (window.ResizeObserver) new ResizeObserver(() => space.style.setProperty("--runbar-h", (bar.offsetHeight + 8) + "px")).observe(bar);
   sheet.innerHTML = d.sheet; notes.value = d.notes || "";
   nbFix(sheet, path);
   const steps = () => [...sheet.querySelectorAll("li")].filter(nbTickable);
+  // Intent: the ⏱︎ buttons are drawn each time and never kept in the run or the saved entry.
+  // Intent: numbered steps and tick boxes, and plain paragraphs too (many protocols are written as paragraphs).
+  [...steps(), ...[...sheet.querySelectorAll("p")].filter(p => !p.closest("li,td,th,figure,details"))].forEach(li => {
+    const secs = nbDurations(nbStepText(li)); if (!secs.length) return;
+    const box = document.createElement("span"); box.className = "nbtimer-go nbnoprint";
+    box.innerHTML = secs.map(x => `<button type="button" class="btn small" data-secs="${x}" title="Start a ${esc(nbDurText(x))} timer">⏱︎ ${esc(nbDurText(x))}</button>`).join("");
+    const sub = li.querySelector(":scope > ul, :scope > ol"); sub ? sub.before(box) : li.appendChild(box);
+  });
+  const sheetHtml = () => { const c = sheet.cloneNode(true); c.querySelectorAll(".nbtimer-go").forEach(x => x.remove()); return c.innerHTML; };
+  const note = (li, t) => {
+    let sp = sheet.querySelector(`.nb-timer[data-timer="${t.id}"]`);
+    if (!sp && li) { sp = document.createElement("span"); sp.className = "nb-timer"; sp.dataset.timer = t.id;
+      const at = li.querySelector(":scope > .nbtimer-go") || li.querySelector(":scope > ul, :scope > ol"); at ? at.before(sp) : li.appendChild(sp); }
+    if (sp) sp.textContent = nbTimerNote(t);
+  };
+  const timersBox = $("#runtimers", el);
+  const draw = () => {
+    if (!timersBox.isConnected) return;
+    const now = Date.now(), shown = d.timers.filter(t => !t.done || !t.seen);
+    timersBox.innerHTML = shown.map(t => `<span class="runtimer ${t.done ? "rang" : ""}" data-t="${esc(t.id)}"><b>${esc(t.label)}</b>
+      <span class="left">${t.done ? "Time's up" : nbLeft(t.end - now)}</span>
+      <button type="button" class="btn small" data-tact="more">+1 min</button><button type="button" class="btn small" data-tact="${t.done ? "seen" : "stop"}">${t.done ? "OK" : "Stop"}</button></span>`).join("");
+  };
+  const startTimer = (li, secs) => {
+    if (!nbNativeHandler() && window.Notification?.permission === "default") Notification.requestPermission().catch(() => {});
+    try { NB_AUDIO = NB_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); NB_AUDIO.resume(); } catch { /* no sound here */ }  // a tap lets the page make sound later
+    const t = { id: nbUid(), label: li ? nbStepLabel(li) : "Timer", secs, start: Date.now(), end: Date.now() + secs * 1000, done: false };
+    d.timers.push(t); note(li, t); keep(); draw();
+    toast(`${nbDurText(secs)} timer started for ${t.label}.`, true);
+  };
   const progress = () => { const all = steps(), n = all.filter(li => li.dataset.checked === "true").length;
     $("#runprog", el).textContent = all.length ? `${n} of ${all.length} steps ticked` : "No tick boxes in this protocol"; };
   const keep = () => {
     sheet.querySelectorAll("input.nbblank").forEach(i => i.setAttribute("value", i.value));
-    d.sheet = sheet.innerHTML; d.notes = notes.value; d.folder = folderSel.value;
+    d.sheet = sheetHtml(); d.notes = notes.value; d.folder = folderSel.value;
     try { localStorage.setItem(key, JSON.stringify(d)); } catch { toast("This device's storage is full, so the run isn't being kept as you go. Save it to the lab book soon."); }
     progress();
+    nbNative(path, nbRunState(d, sheet));
+  };
+  NB.runLive = { path, draw, ring: ids => {
+    d.timers.forEach(t => { if (ids.includes(t.id) && !t.done) { t.done = true; note(null, t); nbAlert(t, d.title); } });
+    keep(); draw();
+  } };
+  timersBox.addEventListener("click", ev => {
+    const btn = ev.target.closest("[data-tact]"), t = btn && d.timers.find(x => x.id === btn.closest("[data-t]").dataset.t); if (!t) return;
+    if (btn.dataset.tact === "more") { t.end = Math.max(t.end, Date.now()) + 60000; t.done = false; t.seen = false; }
+    else if (btn.dataset.tact === "stop") { t.done = true; t.seen = true; t.stopped = Date.now(); }
+    else t.seen = true;
+    note(null, t); keep(); draw();
+  });
+  $("#runtimer", el).onclick = () => {
+    const ans = prompt("A timer for how long? For example 10 min, 90 s or 1 h 30 min.", "5 min"); if (ans == null) return;
+    const secs = nbDurations(/^\s*\d+(?:[.,]\d+)?\s*$/.test(ans) ? `${ans} min` : ans)[0];
+    if (!secs) { toast("That isn't a time Everyome can read. Try 10 min, 90 s or 1 h 30 min."); return; }
+    startTimer(steps().find(li => li.dataset.checked !== "true") || null, secs);
   };
   sheet.addEventListener("click", ev => {
+    const go = ev.target.closest(".nbtimer-go button");
+    if (go) { startTimer(go.closest("li,p"), +go.dataset.secs); return; }
     if (ev.target.closest("input,a,td,button,summary,figure")) return;
     const li = ev.target.closest("li"); if (!nbTickable(li) || !sheet.contains(li)) return;
     const on = li.dataset.checked !== "true";
@@ -789,13 +966,15 @@ async function nbRun(el) {
     keep();
   });
   sheet.addEventListener("input", keep); notes.addEventListener("input", keep); folderSel.addEventListener("change", keep);
-  keep();
+  keep(); draw();
   const back = () => { NB.run = null; NB.entry = path; NB.edit = false; go("notebook"); };
-  $("#runleave", el).onclick = () => { keep(); toast("Kept on this device. Open the protocol and choose Carry on with the run.", true); back(); };
-  $("#runreset", el).onclick = () => { if (!confirm("Start again? The ticks, filled-in boxes and notes of this run are cleared.")) return; localStorage.removeItem(key); go("notebook"); };
+  const running = () => d.timers.some(t => !t.done);
+  $("#runleave", el).onclick = () => { keep(); NB.runLive = null; if (!running()) nbNative(path, { action: "end" }); toast("Kept on this device. Open the protocol and choose Carry on with the run.", true); back(); };
+  $("#runreset", el).onclick = () => { if (!confirm("Start again? The ticks, filled-in boxes and notes of this run are cleared.")) return; localStorage.removeItem(key); NB.runLive = null; nbNative(path, { action: "end" }); go("notebook"); };
   $("#runsave", el).onclick = ev => guarded(ev.currentTarget, async () => {
     keep();
     const done = sheet.cloneNode(true);
+    done.querySelectorAll(".nbtimer-go").forEach(x => x.remove());
     done.querySelectorAll("input.nbblank").forEach(i => { const sp = document.createElement("span"); sp.className = "nb-filled"; sp.textContent = i.value.trim() || "____"; i.replaceWith(sp); });
     done.querySelectorAll("[contenteditable]").forEach(x => x.removeAttribute("contenteditable"));
     done.querySelectorAll("[data-src]").forEach(x => { x.setAttribute(x.tagName === "IMG" ? "src" : "href", x.dataset.src); x.removeAttribute("data-src"); });
@@ -813,6 +992,7 @@ async function nbRun(el) {
       + `<summary>Protocol as run: ${esc(b.title)} · version ${a(d.version)}</summary><div class="nb-snap">${done.innerHTML}</div></details>`;
     const r = await nbPost("/api/notebook/entry", { folder: folderSel.value, type: "entry", title: `${b.title} (run)`, tags: ["protocol run"], html });
     localStorage.removeItem(key);
+    NB.runLive = null; nbNative(path, { action: "end" });
     NB.run = null; NB.entry = r.path; NB.folder = folderSel.value; NB.edit = false;
     go("notebook"); toast("Saved to the lab book, dated today.", true);
   });
@@ -825,3 +1005,21 @@ document.addEventListener("click", e => {
 });
 
 window.Everyome.notebook = { md: nbMd, copyForBenchling, copy: nbCopy, addRun: nbAddRun };
+
+// Intent: the apps' widgets and Live Activity open a page: the lab book, Bench tools, or the run in progress
+// (the one with the soonest timer, else the one changed last).
+window.Everyome.openFromApp = page => {
+  if (!window.Everyome.started) { window.Everyome.startPage = () => window.Everyome.openFromApp(page); return; }
+  if (page === "tools") return go("tools");
+  if (page === "run") {
+    let best = null;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i); if (!key?.startsWith("everyome-run:")) continue;
+      const d = nbRunDraft(key.slice(13)); if (!d) continue;
+      const next = Math.min(...(d.timers || []).filter(t => !t.done).map(t => t.end), Infinity);
+      if (!best || next < best.next || (next === best.next && d.started > best.started)) best = { path: key.slice(13), next, started: d.started };
+    }
+    if (best && nbLeaveOk()) { NB.run = best.path; NB.entry = best.path; NB.edit = false; return go("notebook"); }
+  }
+  if (nbLeaveOk()) go("notebook");
+};

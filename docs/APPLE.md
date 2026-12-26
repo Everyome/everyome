@@ -52,6 +52,12 @@ Done without Xcode or an account (this branch):
 | `apple/Shared/PinnedClient.swift` | Saves where the Mac is; HTTPS that trusts only the Mac's own CA (fingerprint from the QR code), tries the `.local` name and then the IP address; only `/api/sync/*` and `/api/health` |
 | `apple/Pocket/` | The iPhone and iPad app: SwiftUI with a web view, camera QR scanner, `Info.plist` (local network and camera reasons, the `everyome` URL scheme), icon |
 | `apple/Mac/` | The Mac app: `WebWindow.swift` shows Everyome in a WKWebView window and gives it what a browser would (Save As for downloads, file pickers, print, dialogs, pop-ups; other sites open in the browser); the page's Update button (a newer Everyome is out, `core/updates.py`) asks the app through the `everyomeUpdate` message, which runs Update Everyome; `EveryomeMac.swift` starts `python -m everyome --no-browser` with `EVERYOME_POCKET_BEHIND_APP=1`, relays 8778 → 18778 and 8779 → 18779; asks for the Python if it isn't at `everyome/.venv/bin/python` |
+| `apple/Run/RunShared.swift` | A protocol run as the apps see it (`RunSnapshot`, timers), the file the widgets read (`RunStore`: `runs.json` in the app group: `group.app.everyome` on iPhone/iPad, `<team>.app.everyome` on the Mac), widget links (`everyome://open/notebook`, `/tools`, `/run`) and the Live Activity's `RunAttributes` |
+| `apple/Pocket/Sources/RunCenter.swift` | Messages from `notebook.js` (`nbNative`, kind `run`): keeps the Live Activity, the alarms (AlarmKit on iOS 26+, else notifications) and the widgets in step with the run |
+| `apple/Mac/Sources/MacRunCenter.swift` | The same on the Mac (`everyomeRun` message): notifications for timers, and the widgets |
+| `apple/Run/WatchLink.swift` | iPhone → Apple Watch: the runs in progress as WatchConnectivity's application context (latest only), sent by `RunCenter` |
+| `apple/Watch/` | Apple Watch app (`EveryomeWatch`, comes with the iPhone app, bundle id `<iPhone id>.watchkitapp`): mirrors each run's step and timers, taps the wrist when one is up while open. The run's Live Activity also shows in the watch's Smart Stack (`supplementalActivityFamilies([.small])`, so `PocketWidgets` needs iOS 18) |
+| `apple/Widgets/` | One SwiftUI source for both widget extensions (`PocketWidgets`, `MacWidgets`): the widget (small, medium; on iPhone/iPad also Lock Screen sizes) and the Live Activity (Lock Screen, Dynamic Island). Info.plists and entitlements per platform |
 | `apple/build_web.py` | Gathers the web app into `apple/Pocket/Web` (Xcode runs it before each build; not committed) |
 | `apple/project.yml` | The Xcode project, generated with `xcodegen` (the `.xcodeproj` is not committed) |
 | `apple/test/` | Test-only programs run by `tests/test_apple.py` |
@@ -73,6 +79,15 @@ Checked in the iPhone simulator (2026-12-16): it loads offline, pairs from the l
 Checked on a real iPhone and this Mac (2026-12-16), with Helen's free Personal Team (apps stop opening after 7 days):
 - Pocket installed on her iPhone as `app.everyome.pocket.trial`, and the Mac app as `app.everyome.mac.trial` (`~/Applications/Everyome Mac trial.app`). The `.trial` IDs are set only in the generated, uncommitted project, so the real IDs stay free for the paid team.
 - On the Stowers network the managed firewall blocked Python, so pairing timed out. With the Mac app in front, the firewall allowed the app and the phone paired. A Personal Team (Apple Development) signature was enough for this Mac.
+
+Checked in the iPhone simulator (2026-12-24): protocol timers with the Live Activity (Lock Screen card with the step,
+countdown, progress bar and other timers; Dynamic Island compact and expanded), the timer's notification while locked,
+timers kept through closing the app, widget links opening the run from a cold start, and the widget file in the app
+group. The simulator refused AlarmKit without asking, so the system alarm itself needs checking on a phone. Widget
+layouts were rendered on the Mac (the shared SwiftUI views).
+
+Widgets and the Live Activity need an app group (`group.app.everyome`). Free Personal Teams may not be able to sign
+one; if Xcode refuses, the widgets wait for the paid team, but the Live Activity and timers don't need it.
 
 Needs Helen:
 1. **Join the Apple Developer Program** as an individual: <https://developer.apple.com/programs/enroll/>. It costs $99 a year and needs your Apple ID with two-factor authentication.
@@ -100,3 +115,7 @@ Check with Stowers' technology transfer office as well. The source stays GPL on 
 
 - Bundle Python inside the Mac app, so it no longer needs a separate install.
 - A Mac App Store version (sandboxing would need more work).
+
+Apple Watch (2026-12-24): built into the iPhone app and checked to build and sign. Installing on a real watch needs the
+watch in the signing profile: turn on Developer Mode on the watch, let Xcode see it (Window → Devices and Simulators,
+with the paired iPhone connected), then rebuild. The watch's own simulator was not checked by Claude.

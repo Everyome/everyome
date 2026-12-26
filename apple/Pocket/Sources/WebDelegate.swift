@@ -5,6 +5,11 @@ import WebKit
 
 @MainActor
 final class WebDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
+    /// Called each time the page has finished loading (a widget link that came in early is opened then).
+    var onLoaded: (() -> Void)?
+    private(set) var loaded = false
+
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { loaded = true; onLoaded?() }
     private func present(_ a: UIAlertController) {
         // Intent: show over whatever is on top (the scanner sheet, or the web view itself).
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
