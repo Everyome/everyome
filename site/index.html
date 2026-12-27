@@ -86,8 +86,8 @@
       <div class="side"><div class="lab">03 · Install</div><h2>Download it like any app. No admin rights.</h2></div>
       <div class="main">
         <div class="actions" style="margin-bottom:14px">
-          <a class="btn" href="https://github.com/Everyome/everyome/releases/latest/download/Everyome.dmg">Download for Mac</a>
-          <a class="btn" href="https://github.com/Everyome/everyome/releases/latest/download/Everyome-Setup.exe">Download for Windows</a></div>
+          <a class="btn" href="https://get.everyome.app/mac">Download for Mac</a>
+          <a class="btn" href="https://get.everyome.app/windows">Download for Windows</a></div>
         <p class="small" style="margin-top:0"><b>Mac</b> (macOS 14 or newer, Apple silicon or Intel): open Everyome.dmg and drag Everyome to
           Applications. <b>Windows</b> (10 or 11): run Everyome-Setup.exe. The first time Everyome opens, it downloads its own Python and
           analyses (about 1.5 GB, a few minutes) into your user folder; after that it opens straight away.</p>
@@ -136,11 +136,11 @@
     const rc = [0, .34, .67, 1].map(t => mix(a, b, t));
     document.querySelectorAll(".mk").forEach((e, i) => e.innerHTML = rings(rc, i ? 4.5 : 6));
   }
-  // Intent: the top Download button fetches the file for this computer; Linux and phones go to the install section.
-  (() => { const ua = navigator.userAgent, get = document.getElementById("get"), rel = "https://github.com/Everyome/everyome/releases/latest/download/";
+  // Intent: the top Download button fetches the file for this computer (through get.everyome.app, which counts it); Linux and phones go to the install section.
+  (() => { const ua = navigator.userAgent, get = document.getElementById("get"), rel = "https://get.everyome.app/";
     if (/iPhone|iPad|Android/.test(ua) || navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) return;
-    if (/Macintosh|Mac OS X/.test(ua)) { get.href = rel + "Everyome.dmg"; get.textContent = "Download for Mac"; }
-    else if (/Windows/.test(ua)) { get.href = rel + "Everyome-Setup.exe"; get.textContent = "Download for Windows"; } })();
+    if (/Macintosh|Mac OS X/.test(ua)) { get.href = rel + "mac"; get.textContent = "Download for Mac"; }
+    else if (/Windows/.test(ua)) { get.href = rel + "windows"; get.textContent = "Download for Windows"; } })();
   draw();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
   // Scheme picker: the app's house styles (schemes.json, written by site/schemes.py)

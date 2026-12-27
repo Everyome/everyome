@@ -68,8 +68,13 @@ def test_windows_setup_says_what_went_wrong():
 def test_download_buttons_match_the_release_files():
     site = (ROOT / "site" / "index.html").read_text()
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-    for name in ["Everyome.dmg", "Everyome-Setup.exe"]:
-        assert f"releases/latest/download/{name}" in site
+    # Intent: the buttons go through get.everyome.app (site/counter, which counts website downloads), and the
+    # counter forwards each one to a file the release really has.
+    counter = (ROOT / "site" / "counter" / "src" / "index.js").read_text()
+    assert "Everyome/everyome/releases/latest/download/" in counter
+    for path, name in [("mac", "Everyome.dmg"), ("windows", "Everyome-Setup.exe")]:
+        assert f'href="https://get.everyome.app/{path}"' in site
+        assert f'{path}: "{name}"' in counter
         assert f"apps/{name}" in release
 
 

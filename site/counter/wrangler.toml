@@ -1,0 +1,10 @@
+# Intent: claude_hh2891 download counter for everyome.app. get.everyome.app/mac and /windows count the click, then
+# send the visitor on to the newest installer on GitHub. /stats returns the daily counts as JSON for Everyome Stats.
+name = "claude-hh2891-everyome-downloads"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+routes = [{ pattern = "get.everyome.app", custom_domain = true }]
+
+[[kv_namespaces]]
+binding = "COUNTS"
+id = "3009c0bf3b3b4090bbf816851500aa8e"
