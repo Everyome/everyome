@@ -108,6 +108,24 @@ def test_daily_log_one_per_project_newest_day_first(nb):
         notebook.log_add("P", "   ")
 
 
+def test_daily_log_backdated_note_lands_in_date_order(nb):
+    # Intent: a summary written the next morning is filed under the day it covers, between its neighbours,
+    # and still shows when it was really written.
+    morning = time.strptime("2026-12-27 08:15", "%Y-%m-%d %H:%M")
+    notebook.log_add("Fish", "Day 24.", day="2026-12-24", when=morning)
+    notebook.log_add("Fish", "Day 27.", when=morning)
+    log = notebook.log_add("Fish", "Day 25.", day="2026-12-25", when=morning)
+    h = log["html"]
+    assert h.index('data-day="2026-12-27"') < h.index('data-day="2026-12-25"') < h.index('data-day="2026-12-24"')
+    assert "Friday 25 December 2026" in h and "08:15 on 2026-12-27" in h
+    assert h.count("08:15 on 2026-12-27") == 2  # the 27th's own note carries no "on"
+    again = notebook.log_add("Fish", "More on 25.", day="2026-12-25", when=morning)["html"]
+    assert again.count('data-day="2026-12-25"') == 1 and again.index("Day 25.") < again.index("More on 25.")
+    for bad in ("2026-12-28", "25/12/2026"):
+        with pytest.raises(notebook.NotebookError):
+            notebook.log_add("Fish", "x", day=bad, when=morning)
+
+
 def test_paths_stay_inside_the_notebook(nb):
     notebook.create("P", "A", "x", day="2026-12-15")
     for bad in ("../outside", "P/../../x", ".history", "P/.hidden"):
@@ -175,11 +193,13 @@ def test_mcp_server_for_ai_assistants(nb):
         {"jsonrpc": "2.0", "id": 6, "method": "nope"},
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "notebook_add_to_daily_log", "arguments": {
             "project": "Nematostella genome", "text": "## Done\n- lab book editor\n\n## Next steps\n- [ ] try plate maps"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "notebook_add_to_daily_log", "arguments": {
+            "project": "Nematostella genome", "text": "Written late.", "date": "2026-12-01"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "notebook_read_entry", "arguments": {
             "path": "Nematostella genome/daily-log.html"}}},
     ])
     by = {m["id"]: m for m in out}
-    assert by[1]["result"]["serverInfo"]["name"] == "everyome-notebook" and 2 in by and len(out) == 8  # no reply to the notification
+    assert by[1]["result"]["serverInfo"]["name"] == "everyome-notebook" and 2 in by and len(out) == 9  # no reply to the notification
     assert {t["name"] for t in by[2]["result"]["tools"]} >= {"notebook_create_entry", "notebook_search", "notebook_append_to_entry",
                                                              "notebook_add_to_daily_log"}
     assert "Created Nematostella genome/2026-12-15_summary-benchling-and-lab-book.html" in by[3]["result"]["content"][0]["text"]
@@ -187,7 +207,9 @@ def test_mcp_server_for_ai_assistants(nb):
     assert by[5]["result"]["isError"] is True
     assert by[6]["error"]["code"] == -32601
     assert "Added to today's section of Nematostella genome/daily-log.html" in by[7]["result"]["content"][0]["text"]
+    assert "Added to the 2026-12-01 section of Nematostella genome/daily-log.html" in by[9]["result"]["content"][0]["text"]
     log = by[8]["result"]["content"][0]["text"]
+    assert "Written late." in log and "Tuesday 01 December 2026" in log
     assert "Kind: log" in log and "ai:claude-code" in log and "- [ ] try plate maps" in log
     entry = (nb / "Nematostella genome/2026-12-15_summary-benchling-and-lab-book.html").read_text()
     assert '"source": "ai:claude-code"' in entry

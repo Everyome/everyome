@@ -102,7 +102,9 @@ they open as they are and become `.html` the first time they are saved.
 
 The `everyome-notebook-mcp` command, installed with Everyome, lets MCP clients such as Claude Code and Claude Desktop
 see your projects, read and search entries, add entries and protocols, add to existing entries, and add to a
-project's daily log. Assistants write Markdown, which becomes formatted text in the lab book. It can't delete anything.
+project's daily log. A daily-log note can be filed under an earlier day, for a summary written the next morning;
+it still shows when it was written. Assistants write Markdown, which becomes formatted text in the lab book. It can't
+delete anything.
 What it adds is marked with where it came from, and keeps version history like anything else.
 
 Claude Code:
