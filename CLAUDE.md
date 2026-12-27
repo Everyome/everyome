@@ -67,7 +67,7 @@ current when decisions change.
 | `design/themes/` | 72 themes: the house styles (`house.py`: Creation, Paper, Clinical, Bloom, Moss, hand-set pink and green) plus cnidarian themes; every theme except Creator is set in IBM Plex. `python design/themes/export_app_themes.py` regenerates `everyome/static/themes.json` |
 | `tests/` | Manifest, Slurm naming, and an end-to-end demo flow (real session process) |
 | `docs/PLAN.md` | Design plan and phases |
-| `site/`, `.github/workflows/pages.yml` | everyome.app: one static page built by `site/build.sh` (logo, fonts, install.sh and version from the repo) and published by GitHub Pages on every push to main; setup and DNS in `docs/WEBSITE.md` |
+| `site/`, `.github/workflows/pages.yml` | everyome.app: one static page built by `site/build.sh` (logo, fonts, install.sh and version from the repo) and published by GitHub Pages on every push to main; setup and DNS in `docs/WEBSITE.md`. Its Download buttons go through `get.everyome.app/mac|windows`, a Cloudflare Worker in `site/counter/` that counts clicks per file per day (nothing about the visitor) and redirects to the latest release file; `/stats` gives the counts as JSON |
 
 The source for porting is SPLiTscape in `~/Desktop/helomics` (`app/splitscape_app/`).
 

@@ -42,3 +42,22 @@ bash site/build.sh /tmp/everyome-site && python -m http.server -d /tmp/everyome-
    stops anyone else's repository from claiming it.
 
 GitHub's instructions: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site
+
+## Download counter (`get.everyome.app`)
+
+The Download buttons link to `https://get.everyome.app/mac` and `/windows`, not straight to GitHub. That address is a
+small Cloudflare Worker (`site/counter/`) that adds one to that day's count for the file and redirects to the newest
+release file on GitHub, so downloads made from the website can be told apart from other GitHub downloads. It stores
+only the date, the file and a number: no addresses, cookies or browser details. `https://get.everyome.app/stats`
+returns the counts as JSON (`{"rows": [{"date", "file", "downloads"}]}`); the private Everyome Stats app reads it.
+Any other path on `get.everyome.app` goes to the install section of this page.
+
+Deploy (a maintainer with the Cloudflare account; counts live in the Workers KV namespace named in `wrangler.toml`):
+
+```bash
+cd site/counter && npx wrangler login && npx wrangler deploy
+```
+
+The Worker attaches `get.everyome.app` itself (a Custom Domain, proxied); the GitHub Pages records above stay grey.
+If a release ever renames `Everyome.dmg` or `Everyome-Setup.exe`, change `FILES` in `site/counter/src/index.js` too
+(`tests/test_installers.py` checks they match).
