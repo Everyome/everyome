@@ -470,21 +470,37 @@ def log_path(project: str) -> str:
 
 
 def log_add(project: str, text: str = "", *, html: str | None = None, author: str = "", source: str = "",
-            when: time.struct_time | None = None) -> dict:
-    """Add a note to today's section of the project's daily log (made if missing); today's section goes at the top."""
+            when: time.struct_time | None = None, day: str | None = None) -> dict:
+    """Add a note to a day's section of the project's daily log (made if missing). The day is today unless `day`
+    (YYYY-MM-DD, not in the future) files it under an earlier one; sections stay newest first."""
     rel = log_path(project)
     proj = rel.split("/")[0]
     if (_inside(proj) == root()) or proj != (project or "").strip().strip("/").split("/")[0]:
         raise NotebookError(f"Project names can use letters, numbers, spaces and - _ . ( ); not '{project}'.")
     d = _folder_ok(proj)
     when = when or time.localtime()
-    day, clock = time.strftime("%Y-%m-%d", when), time.strftime("%H:%M", when)
+    clock, written = time.strftime("%H:%M", when), time.strftime("%Y-%m-%d", when)
+    shown = clock
+    if day:
+        # Intent: a backdated note keeps the real time it was written, so the record shows it was added later.
+        try:
+            target = time.strptime(day.strip(), "%Y-%m-%d")
+        except ValueError:
+            raise NotebookError(f"Dates are written YYYY-MM-DD, e.g. 2026-12-25; not '{day}'.") from None
+        day = time.strftime("%Y-%m-%d", target)
+        if day > written:
+            raise NotebookError(f"The log can't hold notes for a future day ({day}).")
+        if day != written:
+            shown = f"{clock} on {written}"
+        when = target
+    else:
+        day = written
     note_html = richtext.sanitize(html) if html is not None else richtext.md_to_html(text)
     if not richtext.to_text(note_html).strip() and "<img" not in note_html:
         raise NotebookError("Write something to add to the log.")
     who = source if source and source != "everyome" else (author or _user())
     note = (f'<div class="nb-note" data-time="{clock}" data-source="{html_escape(who, quote=True)}">'
-            f'<p class="nb-by"><small>{clock} · {html_escape(who)}</small></p>{note_html}</div>')
+            f'<p class="nb-by"><small>{shown} · {html_escape(who)}</small></p>{note_html}</div>')
     p = d / LOG_NAME
     if p.exists():
         meta, body = _load(p)
@@ -500,7 +516,12 @@ def log_add(project: str, text: str = "", *, html: str | None = None, author: st
         body = body[:end] + note + body[end:]
     else:
         heading = time.strftime("%A %d %B %Y", when)
-        body = f'<section class="nb-day" data-day="{day}"><h2>{heading}</h2>{note}</section>\n' + body
+        section = f'<section class="nb-day" data-day="{day}"><h2>{heading}</h2>{note}</section>\n'
+        # Intent: put the new day before the first older day, so a backdated section lands in date order.
+        older = next((m for m in re.finditer(r'<section\b[^>]*data-day="(\d{4}-\d{2}-\d{2})"[^>]*>', body)
+                      if m.group(1) < day), None)
+        at = older.start() if older else len(body)
+        body = body[:at] + section + body[at:]
     meta.update(modified=_now(), version=int(meta.get("version") or 0) + 1)
     _write(p, meta, richtext.sanitize(body))
     return read(rel)

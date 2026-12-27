@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 import traceback
 
 from everyome import __version__
@@ -45,13 +46,16 @@ TOOLS = [
                                                       "folder": {"type": "string", "description": "Only search here (optional)."}},
                      "required": ["query"]}},
     {"name": "notebook_add_to_daily_log",
-     "description": "Add a note to today's section of a project's daily log (one running log per project; each day gets a dated "
-                    "section at the top, and each note is stamped with the time and who added it). Use this for end-of-day "
-                    "summaries of work done with the user. Write Markdown with sections such as 'Done', 'Decisions' and "
-                    "'Next steps' ('- [ ]' tick boxes for plans). Don't include passwords, keys or personal or patient data.",
+     "description": "Add a note to a day's section of a project's daily log (one running log per project; each day gets a dated "
+                    "section, newest at the top, and each note is stamped with the time and who added it). The day is today "
+                    "unless 'date' files the note under an earlier day, e.g. when a summary is written the next morning. "
+                    "Use this for end-of-day summaries of work done with the user. Write Markdown with sections such as "
+                    "'Done', 'Decisions' and 'Next steps' ('- [ ]' tick boxes for plans). Don't include passwords, keys or "
+                    "personal or patient data.",
      "inputSchema": {"type": "object", "properties": {
          "project": {"type": "string", "description": "The project (top-level folder), e.g. 'Nematostella genome'. Made if missing."},
-         "text": {"type": "string", "description": "Markdown text of the note."}},
+         "text": {"type": "string", "description": "Markdown text of the note."},
+         "date": {"type": "string", "description": "YYYY-MM-DD: the day the note is about; default today. Not in the future."}},
          "required": ["project", "text"]}},
     {"name": "notebook_create_entry",
      "description": "Add a new dated entry (or a protocol) to a project folder (folders are created if missing). Write the body "
@@ -118,8 +122,10 @@ class Server:
                                 day=a.get("date") or None, source=f"ai:{self.client}")
             return f"Created {e['path']} in {notebook.root()}."
         if name == "notebook_add_to_daily_log":
-            e = notebook.log_add(a["project"], a["text"], source=f"ai:{self.client}")
-            return f"Added to today's section of {e['path']} (earlier version kept)."
+            day = (a.get("date") or "").strip() or None
+            e = notebook.log_add(a["project"], a["text"], source=f"ai:{self.client}", day=day)
+            which = f"the {day} section" if day and day != time.strftime("%Y-%m-%d") else "today's section"
+            return f"Added to {which} of {e['path']} (earlier version kept)."
         if name == "notebook_append_to_entry":
             e = notebook.append(a["path"], a["text"], heading=a.get("heading", ""))
             return f"Added to {e['path']} (earlier version kept)."
