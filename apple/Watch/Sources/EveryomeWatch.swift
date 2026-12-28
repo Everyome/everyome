@@ -1,6 +1,7 @@
 // Everyome on Apple Watch: the protocol being run on the iPhone, mirrored. It shows the step ("18. Wash") and each
 // timer counting down, and taps the wrist when one is up while the app is open. When the app isn't open, the
-// iPhone's alarm or notification reaches the watch as usual, and the run's Live Activity shows in the Smart Stack.
+// iPhone's alarm or notification reaches the watch as usual, the run's Live Activity shows in the Smart Stack, and the
+// Everyome complication (Watch/Complications) shows the step and countdown on the watch face.
 // Created by Helen R Horkan PhD. GPL-3.0-or-later.
 import SwiftUI
 import WatchKit
@@ -16,6 +17,8 @@ struct EveryomeWatchApp: App {
     @StateObject private var model = WatchRuns()
     var body: some Scene {
         WindowGroup { RunsView().environmentObject(model) }
+            // Intent: when the iPhone sends a change while the app is closed, take it so the watch face stays current.
+            .backgroundTask(.watchConnectivity) { await WatchLink.shared.drain() }
     }
 }
 
@@ -27,12 +30,8 @@ final class WatchRuns: ObservableObject {
     private var ticker: Timer?
 
     init() {
-        if let d = UserDefaults.standard.data(forKey: "runs"), let r = WatchLink.decode(["runs": d]) { runs = r }
-        WatchLink.shared.onRuns = { [weak self] r in
-            guard let self else { return }
-            self.runs = r
-            if let d = WatchLink.encode(r) { UserDefaults.standard.set(d, forKey: "runs") }
-        }
+        runs = RunStore.load()   // kept by WatchLink in the app group, where the complications read it too
+        WatchLink.shared.onRuns = { [weak self] r in self?.runs = r }
         WatchLink.shared.start()
         // Intent: a tap on the wrist when a timer is up while Everyome is on screen (the system handles the rest).
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

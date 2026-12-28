@@ -49,7 +49,7 @@ iPad, so there is nothing to print. The protocol itself is never changed.
   - **Mac app:** a notification with a sound, even with the window closed.
   - **Browser:** a chime and, if the browser allows Everyome's notifications, a notification while the tab is hidden.
 - **Widgets.** Everyome has a widget for the iPhone and iPad (Home Screen and Lock Screen) and for the Mac (desktop
-- **Apple Watch.** Everyome on the watch shows the protocol you're running on your iPhone: the step and each timer counting down. The run also shows in the watch's Smart Stack, and the iPhone's alarm reaches the watch when a timer is up.
+- **Apple Watch.** Everyome on the watch shows the protocol you're running on your iPhone: the step and each timer counting down. Add the Everyome complication to a watch face (touch and hold the face, Edit, then a complication slot) to see the step and countdown without opening the app. The run also shows in the watch's Smart Stack, and the iPhone's alarm reaches the watch when a timer is up.
   and Notification Centre). It shows the protocol you're running, its step and its timer; with nothing running, it
   opens the lab book or Bench tools. Add it as you would any widget, and look for Everyome.
 - **Notes** at the bottom is for anything that changed or went wrong.

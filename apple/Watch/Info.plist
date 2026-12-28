@@ -14,5 +14,7 @@
 	<!-- Intent: a watch app that comes with the iPhone app and shows the protocol being run on it. -->
 	<key>WKApplication</key><true/>
 	<key>WKCompanionAppBundleIdentifier</key><string>$(EVERYOME_COMPANION_ID)</string>
+	<!-- Intent: where the app leaves the runs for the watch-face complications (RunStore). -->
+	<key>EveryomeAppGroup</key><string>group.app.everyome</string>
 </dict>
 </plist>

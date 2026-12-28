@@ -56,7 +56,7 @@ Done without Xcode or an account (this branch):
 | `apple/Pocket/Sources/RunCenter.swift` | Messages from `notebook.js` (`nbNative`, kind `run`): keeps the Live Activity, the alarms (AlarmKit on iOS 26+, else notifications) and the widgets in step with the run |
 | `apple/Mac/Sources/MacRunCenter.swift` | The same on the Mac (`everyomeRun` message): notifications for timers, and the widgets |
 | `apple/Run/WatchLink.swift` | iPhone → Apple Watch: the runs in progress as WatchConnectivity's application context (latest only), sent by `RunCenter` |
-| `apple/Watch/` | Apple Watch app (`EveryomeWatch`, comes with the iPhone app, bundle id `<iPhone id>.watchkitapp`): mirrors each run's step and timers, taps the wrist when one is up while open. The run's Live Activity also shows in the watch's Smart Stack (`supplementalActivityFamilies([.small])`, so `PocketWidgets` needs iOS 18) |
+| `apple/Watch/` | Apple Watch app (`EveryomeWatch`, comes with the iPhone app, bundle id `<iPhone id>.watchkitapp`): mirrors each run's step and timers, taps the wrist when one is up while open. The run's Live Activity also shows in the watch's Smart Stack (`supplementalActivityFamilies([.small])`, so `PocketWidgets` needs iOS 18). `Watch/Complications/` (`WatchComplications`, `<iPhone id>.watchkitapp.complications`): watch-face complications (circular, corner, rectangular, inline) with the step and next timer, read from the app group (`group.app.everyome`) that `WatchLink` writes on the watch. Timer changes also go by `transferCurrentComplicationUserInfo` while the complication is on the face (about 50 a day), which wakes the watch app in the background (`.backgroundTask(.watchConnectivity)`) |
 | `apple/Widgets/` | One SwiftUI source for both widget extensions (`PocketWidgets`, `MacWidgets`): the widget (small, medium; on iPhone/iPad also Lock Screen sizes) and the Live Activity (Lock Screen, Dynamic Island). Info.plists and entitlements per platform |
 | `apple/build_web.py` | Gathers the web app into `apple/Pocket/Web` (Xcode runs it before each build; not committed) |
 | `apple/project.yml` | The Xcode project, generated with `xcodegen` (the `.xcodeproj` is not committed) |
@@ -116,6 +116,10 @@ Check with Stowers' technology transfer office as well. The source stays GPL on 
 - Bundle Python inside the Mac app, so it no longer needs a separate install.
 - A Mac App Store version (sandboxing would need more work).
 
-Apple Watch (2026-12-24): built into the iPhone app and checked to build and sign. Installing on a real watch needs the
-watch in the signing profile: turn on Developer Mode on the watch, let Xcode see it (Window → Devices and Simulators,
-with the paired iPhone connected), then rebuild. The watch's own simulator was not checked by Claude.
+Apple Watch (2026-12-24, installed on a real watch 2026-12-27): built into the iPhone app. Getting a watch ready the first
+time: with the paired iPhone plugged in, open Xcode → Window → Devices and Simulators and click **+ (Add device)**; only
+while that window is open does Developer Mode appear on the watch (Settings → Privacy & Security). Turn it on, confirm
+after the restart, and pair the watch with the Mac from the watch. Then build the `EveryomeWatch` scheme for the watch
+with `-allowProvisioningUpdates` (this adds the watch to the signing profile) and install with
+`xcrun devicectl device install app --device <watch UDID> Debug-watchos/Everyome.app`. Apps can't be opened on a
+charging watch in nightstand mode.

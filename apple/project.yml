@@ -116,6 +116,27 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Watch/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Watch/Watch.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: WatchComplications
+
+  # The watch-face complications: the run's step and next timer, read from the app group the watch app writes to.
+  WatchComplications:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Watch/Complications/EveryomeComplications.swift
+      - path: Run/RunShared.swift
+    settings:
+      base:
+        PRODUCT_NAME: EveryomeComplications
+        EVERYOME_COMPANION_ID: app.everyome.pocket
+        PRODUCT_BUNDLE_IDENTIFIER: $(EVERYOME_COMPANION_ID).watchkitapp.complications
+        INFOPLIST_FILE: Watch/Complications/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Watch/Watch.entitlements
         SKIP_INSTALL: YES
 
   MacWidgets:
