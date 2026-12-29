@@ -108,7 +108,18 @@ jobs:
           $srv = Start-Process "$app\env\Scripts\pythonw.exe" -ArgumentList "-m","everyome","--no-browser","--port","8790" -PassThru
           $ok = $false
           foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:8790/api/health | Out-Null; $ok = $true; break } catch { Start-Sleep 1 } }
-          if (-not $ok) { Get-Content "$env:USERPROFILE\.everyome\logs\app.log" -ErrorAction SilentlyContinue; Stop-Process $srv; exit 1 }
+          if (-not $ok) {
+            Get-Content "$env:USERPROFILE\.everyome\logs\app.log" -ErrorAction SilentlyContinue
+            "pythonw still running: $(-not $srv.HasExited)"; Stop-Process $srv -ErrorAction SilentlyContinue
+            & "$app\env\Scripts\python.exe" -m pip list 2>&1 | Select-String -Pattern "fastapi|starlette|uvicorn|pydantic|anyio|everyome|pywebview|h11"
+            # Intent: the same start with a console, so any error is printed.
+            $c = Start-Process "$app\env\Scripts\python.exe" -ArgumentList "-X","utf8","-m","everyome","--no-browser","--port","8791" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt" -RedirectStandardError "$env:RUNNER_TEMP\err.txt"
+            Start-Sleep 40
+            try { Invoke-RestMethod http://127.0.0.1:8791/api/health } catch { "console start did not answer either" }
+            Stop-Process $c -ErrorAction SilentlyContinue
+            "--- stdout"; Get-Content "$env:RUNNER_TEMP\out.txt"; "--- stderr"; Get-Content "$env:RUNNER_TEMP\err.txt"
+            exit 1
+          }
           Invoke-RestMethod -Method Post -Headers @{"x-everyome"="quit"} http://127.0.0.1:8790/api/quit | Out-Null
           $srv.WaitForExit(15000) | Out-Null
           "Everyome started and quit"
