@@ -841,9 +841,13 @@ def _nb_guard(request: Request):
         raise HTTPException(403, "Only Everyome's own page can change the notebook.")
 
 
-def _nb(fn, *a, **k):
+def _nb(fn, *a, _book: str = "", **k):
+    # Intent: _book chooses the lab book: "" is the person's own, otherwise a shared lab book (core/notebook.py).
     try:
-        return fn(*a, **k)
+        with notebook.using(_book):
+            return fn(*a, **k)
+    except notebook.NotebookConflict as e:
+        raise HTTPException(409, str(e))
     except notebook.NotebookError as e:
         raise HTTPException(400, str(e))
     except OSError as e:
@@ -851,8 +855,17 @@ def _nb(fn, *a, **k):
 
 
 @app.get("/api/notebook")
-def notebook_tree():
-    return {"root": str(_nb(notebook.root)), "tree": _nb(notebook.tree)}
+def notebook_tree(book: str = ""):
+    """The open lab book's folders, and every lab book (your own and the shared ones) for the switcher."""
+    out = {"books": _nb(notebook.books), "book": book, "root": "", "tree": [], "mine": ""}
+    try:
+        out.update(root=str(_nb(notebook.root, _book=book)), tree=_nb(notebook.tree, _book=book),
+                   mine=_nb(notebook.own_area, _book=book))
+    except HTTPException as e:
+        if not book:
+            raise
+        out["error"] = e.detail  # Intent: a lab drive that isn't connected is shown as such, not as an empty book.
+    return out
 
 
 @app.post("/api/notebook/root")
@@ -862,115 +875,135 @@ def notebook_root(request: Request, b: dict = Body(...)):
     return notebook_tree()
 
 
-@app.post("/api/notebook/folder")
-def notebook_folder(request: Request, b: dict = Body(...)):
+@app.post("/api/notebook/books/add")
+def notebook_book_add(request: Request, b: dict = Body(...)):
     _nb_guard(request)
-    return {"path": _nb(notebook.make_folder, str(b.get("parent", "")), str(b.get("name", ""))), **notebook_tree()}
+    return {"book": _nb(notebook.add_shared, str(b.get("name", "")), str(b.get("path", ""))), "books": _nb(notebook.books)}
+
+
+@app.post("/api/notebook/books/remove")
+def notebook_book_remove(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return {"books": _nb(notebook.remove_shared, str(b.get("id", "")))}
+
+
+@app.post("/api/notebook/folder")
+def notebook_folder(request: Request, b: dict = Body(...), book: str = ""):
+    _nb_guard(request)
+    return {"path": _nb(notebook.make_folder, str(b.get("parent", "")), str(b.get("name", "")), _book=book), **notebook_tree(book)}
 
 
 @app.get("/api/notebook/entries")
-def notebook_entries(folder: str = "", q: str = "", kind: str = ""):
+def notebook_entries(folder: str = "", q: str = "", kind: str = "", book: str = ""):
     if q.strip():
-        return {"entries": _nb(notebook.search, q, folder)}
+        return {"entries": _nb(notebook.search, q, folder, _book=book)}
     # Intent: a folder lists what it holds; the whole lab book (or one kind, such as protocols) lists everything.
-    return {"entries": _nb(notebook.list_entries, folder, not folder, kind if kind in notebook.KINDS else "")}
+    return {"entries": _nb(notebook.list_entries, folder, not folder, kind if kind in notebook.KINDS else "", _book=book)}
 
 
 @app.get("/api/notebook/entry")
-def notebook_entry(path: str):
-    return _nb(notebook.read, path)
+def notebook_entry(path: str, book: str = ""):
+    return _nb(notebook.read, path, _book=book)
 
 
 @app.post("/api/notebook/entry")
-def notebook_create(request: Request, b: dict = Body(...)):
+def notebook_create(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
     html = b.get("html")
     return _nb(notebook.create, str(b.get("folder", "")), str(b.get("title", "")), str(b.get("body", "")),
                html=None if html is None else str(html), kind=str(b.get("type") or "entry"), tags=b.get("tags") or [],
-               source="everyome")
+               source="everyome", _book=book)
 
 
 @app.post("/api/notebook/entry/update")
-def notebook_update(request: Request, b: dict = Body(...)):
+def notebook_update(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
-    html, body = b.get("html"), b.get("body")
+    html, body, base = b.get("html"), b.get("body"), b.get("base_version")
     return _nb(notebook.update, str(b.get("path", "")), html=None if html is None else str(html),
-               body=None if body is None else str(body), title=b.get("title"), tags=b.get("tags"))
+               body=None if body is None else str(body), title=b.get("title"), tags=b.get("tags"),
+               base_version=int(base) if isinstance(base, int) or str(base or "").isdigit() else None, _book=book)
 
 
 @app.post("/api/notebook/entry/move")
-def notebook_move(request: Request, b: dict = Body(...)):
+def notebook_move(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
-    return _nb(notebook.move, str(b.get("path", "")), str(b.get("folder", "")))
+    return _nb(notebook.move, str(b.get("path", "")), str(b.get("folder", "")), _book=book)
+
+
+@app.post("/api/notebook/entry/copy")
+def notebook_copy(request: Request, b: dict = Body(...), book: str = ""):
+    """Copy an entry or protocol into a folder of any lab book (Copy to…)."""
+    _nb_guard(request)
+    return _nb(notebook.copy_to, str(b.get("path", "")), str(b.get("to_book") or ""), str(b.get("folder", "")), _book=book)
 
 
 @app.post("/api/notebook/entry/delete")
-def notebook_delete(request: Request, b: dict = Body(...)):
+def notebook_delete(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
-    return _nb(notebook.delete, str(b.get("path", "")))
+    return _nb(notebook.delete, str(b.get("path", "")), _book=book)
 
 
 @app.post("/api/notebook/folder/delete")
-def notebook_delete_folder(request: Request, b: dict = Body(...)):
+def notebook_delete_folder(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
-    return _nb(notebook.delete_folder, str(b.get("path", "")))
+    return _nb(notebook.delete_folder, str(b.get("path", "")), _book=book)
 
 
 # Intent: deleted files wait in the Bin (core/notebook.py) until they are restored or deleted for good.
 @app.get("/api/notebook/bin")
-def notebook_bin():
-    return {"items": _nb(notebook.bin_list)}
+def notebook_bin(book: str = ""):
+    return {"items": _nb(notebook.bin_list, _book=book)}
 
 
 @app.post("/api/notebook/bin/restore")
-def notebook_restore(request: Request, b: dict = Body(...)):
+def notebook_restore(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
-    return _nb(notebook.restore, str(b.get("key", "")))
+    return _nb(notebook.restore, str(b.get("key", "")), _book=book)
 
 
 @app.post("/api/notebook/bin/purge")
-def notebook_purge(request: Request, b: dict = Body(...)):
+def notebook_purge(request: Request, b: dict = Body(...), book: str = ""):
     _nb_guard(request)
     # Intent: emptying the whole Bin must be asked for in so many words, never by a missing key.
     if not b.get("key") and b.get("all") is not True:
         raise HTTPException(400, "Say which file to delete for good, or ask to empty the Bin.")
-    return {"deleted": _nb(notebook.purge, str(b.get("key") or "")), "items": _nb(notebook.bin_list)}
+    return {"deleted": _nb(notebook.purge, str(b.get("key") or ""), _book=book), "items": _nb(notebook.bin_list, _book=book)}
 
 
 @app.get("/api/notebook/history")
-def notebook_history(path: str):
-    return {"versions": _nb(notebook.history, path)}
+def notebook_history(path: str, book: str = ""):
+    return {"versions": _nb(notebook.history, path, _book=book)}
 
 
 @app.post("/api/notebook/attach")
-async def notebook_attach(request: Request, path: str, file: UploadFile = File(...)):
+async def notebook_attach(request: Request, path: str, file: UploadFile = File(...), book: str = ""):
     _nb_guard(request)
-    return _nb(notebook.attach, path, file.filename or "file", await file.read())
+    return _nb(notebook.attach, path, file.filename or "file", await file.read(), _book=book)
 
 
 @app.get("/api/notebook/file")
-def notebook_file(path: str, name: str):
-    return FileResponse(_nb(notebook.attachment_file, path, name))
+def notebook_file(path: str, name: str, book: str = ""):
+    return FileResponse(_nb(notebook.attachment_file, path, name, _book=book))
 
 
 @app.get("/api/notebook/protocols")
-def notebook_protocols():
-    return {"protocols": _nb(notebook.protocols)}
+def notebook_protocols(book: str = ""):
+    return {"protocols": _nb(notebook.protocols, _book=book)}
 
 
 @app.get("/api/notebook/protocol-block")
-def notebook_protocol_block(path: str):
+def notebook_protocol_block(path: str, book: str = ""):
     """A protocol as it is now, ready to go into an entry (a link plus a copy of the version used)."""
-    return _nb(notebook.protocol_block, path)
+    return _nb(notebook.protocol_block, path, _book=book)
 
 
 @app.post("/api/notebook/log")
-def notebook_log(request: Request, b: dict = Body(...)):
+def notebook_log(request: Request, b: dict = Body(...), book: str = ""):
     """Add a note to today's section of a project's daily log."""
     _nb_guard(request)
     html = b.get("html")
     return _nb(notebook.log_add, str(b.get("project", "")), str(b.get("text", "")),
-               html=None if html is None else str(html), source="everyome")
+               html=None if html is None else str(html), source="everyome", _book=book)
 
 
 @app.post("/api/notebook/from-run")

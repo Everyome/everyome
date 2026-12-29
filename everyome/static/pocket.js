@@ -6,7 +6,9 @@
    Stored here: docs (one per lab book file: id, path, details, HTML, the hash of the computer's copy it was last in
    step with, and whether it has changes not sent yet), folders, attachments (as blobs), earlier versions made here, an
    outbox of notes added to daily logs, the Bin (files deleted here, until restored or deleted for good), deletions
-   not yet sent to the computer, and small settings (the device token, the catalogue). */
+   not yet sent to the computer, and small settings (the device token, the catalogue). Shared lab books (a lab drive
+   set up on the computer) are kept as a view-only copy from the last sync, in their own store; nothing here changes
+   them, but anything in them can be copied into this device's own lab book. */
 "use strict";
 window.EVERYOME_POCKET = true;
 document.body.classList.add("pocket");
@@ -16,7 +18,7 @@ window.EveryomePocket = (() => {
   const DB_NAME = "everyome-pocket";
   let dbp = null;
   const idb = () => dbp || (dbp = new Promise((ok, bad) => {
-    const r = indexedDB.open(DB_NAME, 2);
+    const r = indexedDB.open(DB_NAME, 3);
     r.onupgradeneeded = ev => {
       const d = r.result;
       if (ev.oldVersion < 1) {
@@ -32,6 +34,8 @@ window.EveryomePocket = (() => {
         d.createObjectStore("bin", { keyPath: "key" });
         d.createObjectStore("gone", { keyPath: "id" });
       }
+      // Intent: version 3 adds the view-only copies of shared lab books (key "<book>/<id>").
+      if (ev.oldVersion < 3) d.createObjectStore("shared", { keyPath: "key" }).createIndex("book", "book");
     };
     // Intent: another copy of the app (an old tab) lets go when this one needs to upgrade or clear the storage.
     r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); };
@@ -49,13 +53,22 @@ window.EveryomePocket = (() => {
 
   // Intent: the whole lab book's text is small, so it is kept in memory and written through; attachments stay on disk.
   const L = { docs: new Map(), folders: new Set(), ready: null };
+  // Shared lab books, view only: id → { name, synced, unreachable, folders: Set, docs: Map }.
+  const SH = new Map();
+  const shBook = (id, name = id) => SH.get(id) || (SH.set(id, { name, synced: "", unreachable: false, folders: new Set(), docs: new Map() }), SH.get(id));
   const load = () => L.ready || (L.ready = (async () => {
     (await all("docs")).forEach(d => L.docs.set(d.id, d));
     (await all("folders")).forEach(f => L.folders.add(f.path));
+    for (const b of await kvGet("sharedBooks", [])) Object.assign(shBook(b.id, b.name), { synced: b.synced || "", unreachable: !!b.unreachable, folders: new Set(b.folders || []) });
+    for (const d of await all("shared")) if (SH.has(d.book)) SH.get(d.book).docs.set(d.id, d);
     // Intent: ask the phone not to clear this storage when space runs low (Safari may still ask the user).
     try { await navigator.storage?.persist?.(); } catch { /* not offered */ }
   })());
   const saveDoc = d => { L.docs.set(d.id, d); changed(); return put("docs", d); };
+  // Intent: the read functions below work on V: this device's lab book (L), or for a moment a shared lab book's
+  // view-only copy, so the two are read by the same rules.
+  let V = L;
+  const at = (src, fn) => { const o = V; V = src; try { return fn(); } finally { V = o; } };
 
   // ------------------------------------------------------------------ small helpers (app.js is not loaded yet)
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -94,7 +107,7 @@ window.EveryomePocket = (() => {
   const parent = p => p.split("/").slice(0, -1).join("/");
   const fname = p => p.split("/").pop();
   const stem = p => fname(p).replace(/\.(md|html)$/, "");
-  const byPath = p => [...L.docs.values()].find(d => d.path === p) || fail(`No entry at ${p}.`);
+  const byPath = p => [...V.docs.values()].find(d => d.path === p) || fail(`No entry at ${p}.`);
   const kindOf = d => ["entry", "protocol", "log"].includes(d.meta.type) ? d.meta.type : fname(d.path).startsWith("daily-log") ? "log" : "entry";
 
   function summary(d) {
@@ -118,31 +131,32 @@ window.EveryomePocket = (() => {
 
   // ------------------------------------------------------------------ the lab book, as notebook.py does it
   function tree() {
-    const paths = new Set(L.folders);
-    L.docs.forEach(d => { let p = parent(d.path); while (p) { paths.add(p); p = parent(p); } });
+    const paths = new Set(V.folders);
+    V.docs.forEach(d => { let p = parent(d.path); while (p) { paths.add(p); p = parent(p); } });
     const kids = at => [...paths].filter(p => parent(p) === at).sort((a, b) => fname(a).toLowerCase().localeCompare(fname(b).toLowerCase()))
-      .map(p => ({ name: fname(p), path: p, entries: [...L.docs.values()].filter(d => parent(d.path) === p).length, children: kids(p) }));
+      .map(p => ({ name: fname(p), path: p, entries: [...V.docs.values()].filter(d => parent(d.path) === p).length, children: kids(p) }));
     return kids("");
   }
   function list(folder, kind) {
-    let out = [...L.docs.values()].filter(d => !folder || parent(d.path) === folder).map(summary);
+    let out = [...V.docs.values()].filter(d => !folder || parent(d.path) === folder).map(summary);
     if (kind) out = out.filter(e => e.type === kind);
     return out.sort(newest);
   }
   function search(q, folder) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return [...L.docs.values()].filter(d => !folder || d.path.startsWith(folder + "/")).filter(d => {
+    return [...V.docs.values()].filter(d => !folder || d.path.startsWith(folder + "/")).filter(d => {
       const t = [d.meta.title, (d.meta.tags || []).join(" "), text(d.html)].join(" ").toLowerCase();
       return words.every(w => t.includes(w));
     }).map(summary).sort(newest).slice(0, 50);
   }
   function usedIn(id) {
     if (!id) return [];
-    return [...L.docs.values()].flatMap(d => (d.meta.protocols || []).filter(r => r.id === id).map(r => ({ ...summary(d), protocol_version: r.version }))).sort(newest);
+    return [...V.docs.values()].flatMap(d => (d.meta.protocols || []).filter(r => r.id === id).map(r => ({ ...summary(d), protocol_version: r.version }))).sort(newest);
   }
   function read(path) {
     const d = byPath(path), e = { ...summary(d), meta: d.meta, html: d.html, markdown: text(d.html), id: d.id, created: String(d.meta.created || ""),
-      links: d.meta.links || [], protocols: d.meta.protocols || [], attachments: [...(d.files || [])].sort() };
+      links: d.meta.links || [], protocols: d.meta.protocols || [], attachments: [...(d.files || [])].sort(),
+      book: "", shared: false, readonly: "", copied_from: d.meta.copied_from || null };
     if (e.type === "protocol") e.used_in = usedIn(d.id);
     return e;
   }
@@ -352,14 +366,15 @@ window.EveryomePocket = (() => {
     const u = URL.createObjectURL(f.blob); urls.set(key, u); return u;
   }
   // Intent: links to "<entry>_files/<name>" are shown from this device's copy; data-src keeps the file's own link.
-  function fixFiles(root, entryPath) {
+  function fixFiles(root, entryPath, book = "") {
     if (!entryPath) return;
     root.querySelectorAll("img[src],a[href]").forEach(n => {
       const attr = n.tagName === "IMG" ? "src" : "href", u = n.dataset.src || n.getAttribute(attr);
       if (!/^[^/:]+_files\/[^/]+$/.test(u)) return;
       n.dataset.src = u;
       if (n.tagName === "IMG") n.removeAttribute("src");
-      fileUrl(entryPath, u.split("/").pop()).then(x => {
+      // Intent: a shared lab book's attachments stay on the lab drive; only its text comes to the phone.
+      (book ? Promise.resolve(null) : fileUrl(entryPath, u.split("/").pop())).then(x => {
         if (x) n.setAttribute(attr, x);
         else { n.title = "Kept on the computer only (too large to copy here, or not synced yet)."; if (n.tagName === "IMG") n.alt = `${n.alt || "Image"} (on the computer)`; }
       }).catch(() => {});
@@ -398,11 +413,57 @@ window.EveryomePocket = (() => {
     return out.slice(0, limit);
   }
 
+  // ------------------------------------------------------------------ shared lab books (view only) and Copy to…
+  const books = () => [{ id: "", name: "My lab book", shared: false, ok: true },
+    ...[...SH].map(([id, x]) => ({ id, name: x.name, shared: true, ok: true, viewonly: true, synced: x.synced, unreachable: x.unreachable }))];
+  const viewOnly = name => fail(`${name} is view only on a phone or iPad. Copy what you need to your own lab book (Copy to…), or change it on your computer.`);
+  function sharedApi(id, route, q, b) {
+    const x = SH.get(id) || fail("That shared lab book isn't on this device. Sync with your computer to get it.");
+    const v = { docs: x.docs, folders: x.folders };
+    const ro = { readonly: `View only on this device (copied from your computer${x.synced ? ` ${x.synced}` : ""}).`, book: id, shared: true };
+    switch (route) {
+      case "GET /api/notebook": return { books: books(), book: id, root: "", mine: "", tree: at(v, tree) };
+      case "GET /api/notebook/entries": return { entries: at(v, () => q("q").trim() ? search(q("q"), q("folder")) : list(q("folder"), q("kind"))) };
+      case "GET /api/notebook/entry": return { ...at(v, () => read(q("path"))), ...ro };
+      case "GET /api/notebook/protocols": return { protocols: at(v, () => list("", "protocol")) };
+      case "GET /api/notebook/protocol-block": return at(v, () => protocolBlock(q("path")));
+      case "GET /api/notebook/history": return { versions: [] };
+      case "GET /api/notebook/bin": return { items: [] };
+      case "POST /api/notebook/entry/copy": return copyTo(at(v, () => byPath(b.path)), b, id, x.name);
+    }
+    return viewOnly(x.name);
+  }
+  // A copy of a file (from this lab book or a shared one) as a new file in this device's own lab book; it goes to the
+  // computer at the next sync like anything made here.
+  async function copyTo(src, { to_book, folder }, fromId = "", fromName = "My lab book") {
+    if (to_book) viewOnly(SH.get(to_book)?.name || "That lab book");
+    if (kindOf(src) === "log") fail("A daily log belongs to its project. Copy the entries you want to share instead.");
+    folder = folderOk(folder);
+    const st = stem(src.path);
+    let path = `${folder}/${st}.html`, n = 1;
+    while ([...L.docs.values()].some(d => d.path === path)) path = `${folder}/${st}-${++n}.html`;
+    const html = stem(path) === st ? src.html : src.html.split(`${st}_files/`).join(`${stem(path)}_files/`);
+    const id = rid();
+    const d = { id, path, html, files: [], base: null, dirty: true,
+      meta: { ...src.meta, id, created: now(), modified: now(), author: await who(), version: 1, protocols: protocolRefs(html),
+        copied_from: { book: fromId, book_name: fromName, path: src.path, id: src.id,
+          version: +src.meta.version || 1, author: String(src.meta.author || ""), copied: now() } } };
+    delete d.meta.modified_by;
+    // Intent: attachments come along when this device has them (its own lab book's); a shared book's stay on the drive.
+    for (const name of src.files || []) {
+      const f = await get("files", `${src.id}/${name}`);
+      if (f) { await put("files", { key: `${id}/${name}`, doc: id, name, blob: f.blob, dirty: true }); d.files.push(name); }
+    }
+    await saveDoc(d);
+    return read(path);
+  }
+
   // ------------------------------------------------------------------ the /api/... calls app.js and notebook.js make
   async function api(path, { method = "GET", body } = {}) {
     await load();
     const u = new URL(path, location.origin), p = u.pathname, q = k => u.searchParams.get(k) || "", b = body || {};
     const route = `${method} ${p}`;
+    if (p.startsWith("/api/notebook") && q("book")) return sharedApi(q("book"), route, q, b);
     let m;
     switch (true) {
       case route === "GET /api/state": return { connected: false, pocket: true };
@@ -415,7 +476,8 @@ window.EveryomePocket = (() => {
         return md != null ? { markdown: md } : fail("This module has no manual yet.");
       }
       case !!(m = p.match(/^\/api\/modules\/([^/]+)\/guides$/)): return (await catalogue()).guides[decodeURIComponent(m[1])] || {};
-      case route === "GET /api/notebook": return { root: `On this ${deviceKind()}`, tree: tree() };
+      case route === "GET /api/notebook": return { books: books(), book: "", mine: "", root: `On this ${deviceKind()}`, tree: tree() };
+      case route === "POST /api/notebook/entry/copy": return copyTo(byPath(b.path), b);
       case route === "POST /api/notebook/folder": { const path_ = await makeFolder(b.parent || "", b.name); return { path: path_, root: "", tree: tree() }; }
       case route === "GET /api/notebook/entries": return { entries: q("q").trim() ? search(q("q"), q("folder")) : list(q("folder"), q("kind")) };
       case route === "GET /api/notebook/entry": return read(q("path"));
@@ -520,6 +582,39 @@ window.EveryomePocket = (() => {
         const blob = await call(`/api/sync/file?id=${encodeURIComponent(x.id)}&name=${encodeURIComponent(f.name)}`, { blob: true });
         await put("files", { key: `${x.id}/${f.name}`, doc: x.id, name: f.name, blob, dirty: false });
       }
+      // Shared lab books: a view-only copy of each (text only; attachments stay on the lab drive), refreshed whenever
+      // the computer can reach the drive. One the computer can't reach now keeps the copy from last time.
+      const listed = new Set();
+      for (const sb of man.shared || []) {
+        listed.add(sb.book);
+        const x = shBook(sb.book, sb.name); x.name = sb.name;
+        if (sb.unreachable) { x.unreachable = true; continue; }
+        try {
+          const keep = new Set(sb.docs.map(d => d.id));
+          for (const d of sb.docs) {
+            const have = x.docs.get(d.id);
+            if (have && have.base === d.hash) {
+              if (have.path !== d.path) { have.path = d.path; await put("shared", have); pulled++; }
+              continue;
+            }
+            const r = await call(`/api/sync/doc?id=${encodeURIComponent(d.id)}&book=${encodeURIComponent(sb.book)}`);
+            const doc = { key: `${sb.book}/${r.id}`, book: sb.book, id: r.id, path: r.path, meta: { ...r.meta, id: r.id }, html: r.html, base: r.hash,
+              files: (r.files || []).map(f => f.name) };
+            x.docs.set(r.id, doc); await put("shared", doc); pulled++;
+          }
+          for (const id of [...x.docs.keys()]) if (!keep.has(id)) { x.docs.delete(id); await del("shared", `${sb.book}/${id}`); pulled++; }
+          x.folders = new Set(sb.folders || []); x.unreachable = false; x.synced = now();
+        } catch (e) {
+          if (e.name === "TypeError") throw e;  // Intent: the computer itself went away; reported as usual.
+          x.unreachable = true;                // Intent: the lab drive dropped out mid-sync; keep what came.
+        }
+      }
+      for (const [id, x] of [...SH]) if (!listed.has(id)) {
+        // Intent: a shared lab book removed on the computer goes from here too.
+        for (const d of x.docs.keys()) await del("shared", `${id}/${d}`);
+        SH.delete(id); pulled++;
+      }
+      await kvSet("sharedBooks", [...SH].map(([id, x]) => ({ id, name: x.name, synced: x.synced, unreachable: x.unreachable, folders: [...x.folders] })));
       S.last = now(); await kvSet("last", S.last);
       if (!quiet || notes.length) window.toast?.(notes.join(" ") || "In step with your computer.", !notes.length);
     } catch (e) {

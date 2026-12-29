@@ -23,6 +23,8 @@ Claude can read the notebook and add entries the same way the app does.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import getpass
 import json
 import os
@@ -51,18 +53,101 @@ class NotebookError(ValueError):
     """A problem to show the user as it is."""
 
 
+class NotebookConflict(NotebookError):
+    """Someone else saved the file after it was opened here (likely on a shared lab drive)."""
+
+
 # ------------------------------------------------------------------ where the notebook lives
-def root() -> Path:
-    """The notebook folder: EVERYOME_NOTEBOOK (tests, scripts), the saved choice, or the default."""
+# Intent: a person has one lab book of their own (the "primary" book, id "") and may add shared lab books, such as a
+# folder on the lab's drive. Every function below works on the book chosen with using(); the app's routes choose it
+# from the request, so the same code reads and writes either one.
+_BOOK: contextvars.ContextVar[str] = contextvars.ContextVar("everyome_book", default="")
+PEOPLE = "People"
+
+
+def _settings() -> dict:
+    try:
+        s = json.loads(SETTINGS.read_text())
+        return s if isinstance(s, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _save_settings(s: dict):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps(s, indent=2))
+
+
+def _primary() -> Path:
     if os.environ.get("EVERYOME_NOTEBOOK"):
         r = Path(os.environ["EVERYOME_NOTEBOOK"])
     else:
-        try:
-            r = Path(json.loads(SETTINGS.read_text())["root"])
-        except (FileNotFoundError, KeyError, json.JSONDecodeError):
-            r = DEFAULT_ROOT
+        r = Path(_settings().get("root") or DEFAULT_ROOT)
     r = r.expanduser()
     r.mkdir(parents=True, exist_ok=True)
+    return r
+
+
+def _shared_list() -> list[dict]:
+    return [b for b in _settings().get("shared") or [] if isinstance(b, dict) and b.get("id") and b.get("path")]
+
+
+def _reachable(p: Path) -> bool:
+    try:
+        return p.is_dir() and os.access(p, os.R_OK)
+    except OSError:
+        return False
+
+
+def books() -> list[dict]:
+    """The person's own lab book, then each shared lab book, with whether it can be reached now (a lab drive that isn't
+    connected can't)."""
+    out = [{"id": "", "name": "My lab book", "path": str(_primary()), "shared": False, "ok": True}]
+    for b in _shared_list():
+        p = Path(b["path"]).expanduser()
+        out.append({"id": b["id"], "name": b.get("name") or b["id"], "path": str(p), "shared": True, "ok": _reachable(p)})
+    return out
+
+
+def book() -> str:
+    return _BOOK.get()
+
+
+def shared() -> bool:
+    return bool(_BOOK.get())
+
+
+def book_name(book_id: str | None = None) -> str:
+    b = book() if book_id is None else book_id
+    return next((x["name"] for x in books() if x["id"] == b), b or "My lab book")
+
+
+@contextlib.contextmanager
+def using(book_id: str = ""):
+    """Work on one lab book: "" is the person's own, otherwise a shared lab book's id."""
+    book_id = (book_id or "").strip()
+    if book_id and not any(b["id"] == book_id for b in _shared_list()):
+        raise NotebookError("That shared lab book isn't set up on this computer.")
+    token = _BOOK.set(book_id)
+    try:
+        yield
+    finally:
+        _BOOK.reset(token)
+
+
+def root() -> Path:
+    """The open lab book's folder: for your own, EVERYOME_NOTEBOOK (tests, scripts), the saved choice, or the default;
+    for a shared lab book, its folder on the lab drive, which Everyome never makes (a missing drive is reported)."""
+    b = _BOOK.get()
+    if not b:
+        return _primary()
+    entry = next((x for x in _shared_list() if x["id"] == b), None)
+    if entry is None:
+        raise NotebookError("That shared lab book isn't set up on this computer.")
+    r = Path(entry["path"]).expanduser()
+    if not _reachable(r):
+        raise NotebookError(f"Can't reach {entry.get('name') or b} at {r}. Is the lab drive connected (and the VPN on, "
+                            "if you're away from the lab)?")
     return r
 
 
@@ -73,9 +158,82 @@ def set_root(path: str) -> Path:
     p.mkdir(parents=True, exist_ok=True)
     if not os.access(p, os.W_OK):
         raise NotebookError(f"Everyome can't write to {p}.")
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps({"root": str(p)}, indent=2))
+    _save_settings({**_settings(), "root": str(p)})
     return p
+
+
+def add_shared(name: str, path: str) -> dict:
+    """Add a shared lab book: a folder on the lab's drive (one everyone in the lab can reach). The folder itself must
+    exist, or its parent (the drive), so a typo doesn't quietly make a folder on this computer."""
+    name = (name or "").strip()
+    if not name:
+        raise NotebookError("Give the shared lab book a name, for example the lab's name.")
+    p = Path((path or "").strip()).expanduser()
+    if not p.is_absolute():
+        raise NotebookError("Give the full path of the folder on the lab drive.")
+    if not p.exists():
+        if not _reachable(p.parent):
+            raise NotebookError(f"Can't find {p.parent}. Is the lab drive connected?")
+        p.mkdir()
+    if not _reachable(p) or not os.access(p, os.W_OK):
+        raise NotebookError(f"Everyome can't write to {p}. Ask whoever looks after the lab drive for access.")
+    if p.resolve() == _primary().resolve():
+        raise NotebookError("That's your own lab book's folder.")
+    s = _settings()
+    lst = [b for b in s.get("shared") or [] if isinstance(b, dict)]
+    if any(Path(b.get("path", "")).expanduser().resolve() == p.resolve() for b in lst):
+        raise NotebookError("That folder is already one of your shared lab books.")
+    base = _slug(name)
+    bid, n = base, 2
+    while any(b.get("id") == bid for b in lst):
+        bid, n = f"{base}-{n}", n + 1
+    lst.append({"id": bid, "name": name[:60], "path": str(p)})
+    _save_settings({**s, "shared": lst})
+    with using(bid):
+        own_area()
+    return next(b for b in books() if b["id"] == bid)
+
+
+def remove_shared(book_id: str) -> list[dict]:
+    """Stop showing a shared lab book here. Nothing on the lab drive is touched."""
+    s = _settings()
+    s["shared"] = [b for b in s.get("shared") or [] if isinstance(b, dict) and b.get("id") != book_id]
+    _save_settings(s)
+    return books()
+
+
+def own_area() -> str:
+    """In a shared lab book, your own folder (People/<your username>), made the first time; "" in your own lab book."""
+    if not shared():
+        return ""
+    me = clean_part(_user())
+    (root() / PEOPLE / me).mkdir(parents=True, exist_ok=True)
+    return f"{PEOPLE}/{me}"
+
+
+def _owner(rel: str) -> str:
+    """Whose area a path is in, in a shared lab book: the username under People/, or "" for the lab's shared folders."""
+    parts = [x for x in (rel or "").strip("/").split("/") if x]
+    return parts[1] if shared() and len(parts) >= 2 and parts[0] == PEOPLE else ""
+
+
+def readonly_reason(rel: str) -> str:
+    """Why this path can't be changed from here, or "" if it can. In a shared lab book everyone can read everything,
+    and change the lab's shared folders, but each person's folder under People/ is changed only by them."""
+    if not shared():
+        return ""
+    parts = [x for x in (rel or "").strip("/").split("/") if x]
+    owner = _owner(rel)
+    if owner and owner != clean_part(_user()):
+        return f"This is in {owner}'s folder. Copy it to your own area to change it."
+    if parts == [PEOPLE]:
+        return "The People folder holds everyone's own folders; it can't be changed as a whole."
+    return ""
+
+
+def _may_change(rel: str):
+    if (why := readonly_reason(rel)):
+        raise NotebookError(why)
 
 
 # ------------------------------------------------------------------ paths (never outside the notebook)
@@ -226,6 +384,7 @@ def tree() -> list[dict]:
 
 def make_folder(parent: str, name: str) -> str:
     d = _inside(parent) / clean_part(name)
+    _may_change(_rel(d))
     if d.exists():
         raise NotebookError(f"{_rel(d)} already exists.")
     d.mkdir(parents=True)
@@ -251,7 +410,38 @@ def read(rel: str) -> dict:
          "attachments": sorted(f.name for f in att.iterdir() if f.is_file()) if att.is_dir() else []}
     if e["type"] == "protocol":
         e["used_in"] = used_in(str(meta.get("id") or ""))
+    # Intent: the page shows what it may do here: a shared lab book's protocols are run from a copy in your own lab
+    # book, and other people's folders are read-only.
+    e.update(book=book(), shared=shared(), readonly=readonly_reason(e["path"]), copied_from=meta.get("copied_from") or None)
     return e
+
+
+def copy_to(rel: str, to_book: str, folder: str, author: str = "") -> dict:
+    """Copy an entry or protocol (and its attachments) into a folder of any lab book, this one included. The copy is a
+    file of its own (new id, its own history, version 1) that remembers where it came from."""
+    src_book = book()
+    p = _entry_file(rel)
+    meta, body = _load(p)
+    if _kind(meta, p) == "log":
+        raise NotebookError("A daily log belongs to its project. Copy the entries you want to share instead.")
+    att = p.with_name(p.stem + "_files")
+    origin = {"book": src_book, "book_name": book_name(src_book), "path": _rel(p), "id": meta.get("id"),
+              "version": int(meta.get("version") or 1), "author": str(meta.get("author") or ""), "copied": _now()}
+    with using(to_book):
+        _may_change(f"{(folder or '').strip().strip('/')}/{p.with_suffix('.html').name}")
+        d = _folder_ok(folder)
+        name = _free_name(d, p.with_suffix(".html").name)
+        q = d / name
+        if q.stem != p.stem:
+            # Intent: the copy's links to its own attachments follow its name, as in sync_put.
+            body = body.replace(f"{p.stem}_files/", f"{q.stem}_files/")
+        new = {**meta, "id": secrets.token_hex(6), "created": _now(), "modified": _now(), "author": author or _user(),
+               "version": 1, "copied_from": origin, "protocols": _protocol_refs(body)}
+        new.pop("modified_by", None)
+        _write(q, new, body)
+        if att.is_dir():
+            shutil.copytree(att, q.with_name(q.stem + "_files"))
+        return read(_rel(q))
 
 
 def _folder_ok(folder: str) -> Path:
@@ -289,6 +479,10 @@ def create(folder: str, title: str, body: str = "", *, html: str | None = None, 
         raise NotebookError("Give the entry a title.")
     if kind not in ("entry", "protocol"):
         raise NotebookError("New files are entries or protocols; each project has one daily log.")
+    if shared() and "protocol run" in [str(t) for t in (tags or [])]:
+        # Intent: protocols are run from your own lab book (which your phone also has); send a copy here afterwards.
+        raise NotebookError("Protocol runs are saved in your own lab book. Copy the run here afterwards to share it.")
+    _may_change(f"{(folder or '').strip().strip('/')}/new")
     d = _folder_ok(folder)
     day = day or time.strftime("%Y-%m-%d")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
@@ -314,11 +508,17 @@ def _keep_version(p: Path, meta: dict):
 
 
 def update(rel: str, *, html: str | None = None, body: str | None = None, title: str | None = None, tags=None,
-           author: str = "") -> dict:
+           author: str = "", base_version: int | None = None) -> dict:
     """Change an entry (HTML from the editor, or Markdown); the previous version goes to the history first. An older
-    Markdown entry becomes an .html file with the same name; its attachments stay where they are."""
+    Markdown entry becomes an .html file with the same name; its attachments stay where they are. With base_version
+    (the version the editor opened), a file someone else saved in the meantime is not overwritten: NotebookConflict."""
     p = _entry_file(rel)
+    _may_change(rel)
     meta, old = _load(p)
+    if base_version is not None and int(meta.get("version") or 1) != int(base_version):
+        who = str(meta.get("modified_by") or meta.get("author") or "someone")
+        raise NotebookConflict(f"{who} saved a newer version (version {int(meta.get('version') or 1)}, "
+                               f"{meta.get('modified') or 'just now'}) while you were editing.")
     _keep_version(p, meta)
     meta.setdefault("id", secrets.token_hex(6))
     meta["type"] = _kind(meta, p)
@@ -338,6 +538,7 @@ def update(rel: str, *, html: str | None = None, body: str | None = None, title:
 
 def append(rel: str, text: str, *, heading: str = "", author: str = "") -> dict:
     """Add Markdown to the end of an entry (for example a later note on the same day); keeps the earlier version."""
+    _may_change(rel)
     e = read(rel)
     add = (f"<h2>{html_escape(heading.strip())}</h2>\n" if heading.strip() else "") + richtext.md_to_html(text)
     return update(rel, html=e["html"] + "\n" + add, author=author)
@@ -345,6 +546,7 @@ def append(rel: str, text: str, *, heading: str = "", author: str = "") -> dict:
 
 def add_link(rel: str, link: dict) -> dict:
     p = _entry_file(rel)
+    _may_change(rel)
     meta, body = _load(p)
     links = meta.get("links") or []
     if link not in links:
@@ -377,7 +579,10 @@ def move(rel: str, folder: str) -> dict:
     p = _entry_file(rel)
     if p.stem == "daily-log":
         raise NotebookError("A daily log belongs to its project and can't be moved.")
+    _may_change(rel)
     d = _inside(folder)
+    if d != root():
+        _may_change(_rel(d) + "/" + p.name)
     if d == root() or not d.is_dir():
         raise NotebookError("Choose a project or folder to move it to.")
     q = d / p.name
@@ -436,6 +641,7 @@ def _new_bin(note: dict) -> Path:
 def delete(rel: str, author: str = "") -> dict:
     """Move an entry, protocol or daily log (and its attachments) to the Bin. Returns what went in."""
     p = _entry_file(rel)
+    _may_change(rel)
     meta, _ = _load(p)
     d = _new_bin({"id": _doc_id(meta, p), "path": _rel(p), "title": str(meta.get("title") or p.stem[11:]),
                   "type": _kind(meta, p), "deleted_by": author})
@@ -451,6 +657,7 @@ def delete_folder(rel: str, author: str = "") -> dict:
     src = _inside(rel)
     if src == root() or not src.is_dir() or src.name.endswith("_files"):
         raise NotebookError(f"No folder at {rel}.")
+    _may_change(_rel(src))
     docs = list(_docs(src, True))
     ids = [_doc_id(_load(f)[0], f) for f in docs]
     d = _new_bin({"type": "folder", "path": _rel(src), "title": src.name, "ids": ids, "entries": len(docs),
@@ -597,9 +804,20 @@ def restore(key: str) -> dict:
     return read(_rel(q))
 
 
+def _deleted_by_me(d: Path) -> bool:
+    who = str(_bin_note(d).get("deleted_by") or "")
+    return who == _user() or who.startswith(_user() + " (")
+
+
 def purge(key: str = "") -> int:
-    """Delete one thing in the Bin for good (or, with no key, everything in the Bin), with its earlier versions."""
+    """Delete one thing in the Bin for good (or, with no key, everything in the Bin), with its earlier versions. In a
+    shared lab book only what you deleted yourself can be deleted for good; emptying the Bin leaves the rest."""
     dirs = [_bin_dir(key)] if key else _bin_dirs()
+    if shared():
+        if key and not _deleted_by_me(dirs[0]):
+            raise NotebookError(f"Only {_bin_note(dirs[0]).get('deleted_by') or 'the person who deleted it'} can delete "
+                                "this for good. Anyone in the lab can restore it.")
+        dirs = [b for b in dirs if _deleted_by_me(b)]
     for b in dirs:
         note = _bin_note(b)
         for doc in [str(note.get("id") or "")] + [str(x) for x in note.get("ids") or []]:
@@ -635,6 +853,7 @@ def search(query: str, folder: str = "", limit: int = 50) -> list[dict]:
 def attach(rel: str, name: str, data: bytes) -> dict:
     """Save a file (gel image, PDF) next to an entry; returns its name and the HTML that shows or links it."""
     p = _entry_file(rel)
+    _may_change(rel)
     if len(data) > MAX_ATTACHMENT:
         raise NotebookError("Attachments can be up to 50 MB.")
     clean = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(name or "file").name).strip("._") or "file"
@@ -707,6 +926,7 @@ def log_add(project: str, text: str = "", *, html: str | None = None, author: st
     proj = rel.split("/")[0]
     if (_inside(proj) == root()) or proj != (project or "").strip().strip("/").split("/")[0]:
         raise NotebookError(f"Project names can use letters, numbers, spaces and - _ . ( ); not '{project}'.")
+    _may_change(rel)
     d = _folder_ok(proj)
     when = when or time.localtime()
     clock, written = time.strftime("%H:%M", when), time.strftime("%Y-%m-%d", when)
@@ -791,6 +1011,28 @@ def sync_manifest() -> dict:
             walk(n["children"])
     walk(tree())
     return {"docs": docs, "folders": folders}
+
+
+def sync_shared() -> list[dict]:
+    """The shared lab books a phone keeps a view-only copy of: each reachable one's files (id, path, hash) and folders.
+    Phones never write to a shared lab book; to change something there, they copy it to their own lab book first."""
+    out = []
+    for b in books()[1:]:
+        # Intent: a drive that isn't connected (or drops out mid-sync) is listed as such, so the phone keeps the copy it
+        # last had rather than forgetting the book.
+        gone = {"book": b["id"], "name": b["name"], "unreachable": True}
+        if not b["ok"]:
+            out.append(gone)
+            continue
+        try:
+            with using(b["id"]):
+                m = sync_manifest()
+        except (NotebookError, OSError):
+            out.append(gone)
+            continue
+        out.append({"book": b["id"], "name": b["name"], "folders": m["folders"],
+                    "docs": [{"id": d["id"], "path": d["path"], "hash": d["hash"]} for d in m["docs"]]})
+    return out
 
 
 def _by_id(doc_id: str) -> Path | None:

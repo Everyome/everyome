@@ -331,3 +331,125 @@ def test_mcp_server_for_ai_assistants(nb):
     assert "Kind: log" in log and "ai:claude-code" in log and "- [ ] try plate maps" in log
     entry = (nb / "Nematostella genome/2026-12-15_summary-benchling-and-lab-book.html").read_text()
     assert '"source": "ai:claude-code"' in entry
+
+
+# ------------------------------------------------------------------ shared lab books (a lab drive)
+@pytest.fixture
+def lab(nb, tmp_path, monkeypatch):
+    """A shared lab book on a pretend lab drive, as the person running the tests."""
+    (tmp_path / "drive").mkdir()
+    b = notebook.add_shared("Gibson Lab", str(tmp_path / "drive" / "Everyome"))
+    return b
+
+
+def test_shared_lab_book_is_a_second_place_with_your_own_folder(lab, tmp_path):
+    assert lab["id"] == "gibson-lab" and lab["ok"] and [b["id"] for b in notebook.books()] == ["", "gibson-lab"]
+    me = notebook.clean_part(notebook._user())
+    with notebook.using("gibson-lab"):
+        assert notebook.own_area() == f"People/{me}" and (tmp_path / "drive" / "Everyome" / "People" / me).is_dir()
+        e = notebook.create("Protocols", "Miniprep", "1. Spin 5 min", kind="protocol")
+        assert e["book"] == "gibson-lab" and e["shared"] and not e["readonly"]
+    assert (tmp_path / "drive" / "Everyome" / e["path"]).is_file()
+    assert notebook.list_entries("", True) == []  # Intent: your own lab book is untouched.
+    # Intent: the same folder can't be added twice, and a drive that isn't there isn't made on this computer.
+    with pytest.raises(notebook.NotebookError):
+        notebook.add_shared("Again", str(tmp_path / "drive" / "Everyome"))
+    with pytest.raises(notebook.NotebookError, match="lab drive connected"):
+        notebook.add_shared("Nope", str(tmp_path / "no drive" / "Everyome"))
+    with pytest.raises(notebook.NotebookError, match="isn't set up"):
+        with notebook.using("someone-else"):
+            pass
+
+
+def test_shared_rules_other_peoples_folders_runs_and_the_bin(lab, tmp_path):
+    drive = tmp_path / "drive" / "Everyome"
+    (drive / "People" / "colleague").mkdir(parents=True)
+    with notebook.using("gibson-lab"):
+        mine = notebook.own_area()
+        theirs = notebook.create("Protocols", "Gel", "Run at 100 V")
+        # Someone else's file, written as them.
+        (drive / "People" / "colleague" / "2026-12-01_their-notes.html").write_text(
+            (drive / theirs["path"]).read_text().replace(theirs["id"], "abc123abc123"))
+        other = "People/colleague/2026-12-01_their-notes.html"
+        assert notebook.read(other)["readonly"].startswith("This is in colleague's folder")
+        for bad in (lambda: notebook.update(other, body="mine now"), lambda: notebook.delete(other),
+                    lambda: notebook.create("People/colleague", "x", "y"), lambda: notebook.move(theirs["path"], "People/colleague"),
+                    lambda: notebook.make_folder("People/colleague", "sub"), lambda: notebook.delete_folder("People")):
+            with pytest.raises(notebook.NotebookError):
+                bad()
+        assert not (drive / "People" / "colleague" / "sub").exists()
+        notebook.create(mine, "My notes", "ok")  # Intent: your own folder and the lab's folders are yours to change.
+        # Protocols aren't run here: a run is saved in your own lab book and copied here afterwards.
+        with pytest.raises(notebook.NotebookError, match="own lab book"):
+            notebook.create(mine, "Gel (run)", "done", tags=["protocol run"])
+        # The Bin: anyone can restore, only the person who deleted something can delete it for good.
+        notebook.delete(theirs["path"])
+        key = notebook.bin_list()[0]["key"]
+        note = drive / ".bin" / key / "deleted.json"
+        note.write_text(note.read_text().replace(f'"deleted_by": "{notebook._user()}"', '"deleted_by": "colleague"'))
+        with pytest.raises(notebook.NotebookError, match="Only colleague"):
+            notebook.purge(key)
+        assert notebook.purge() == 0 and len(notebook.bin_list()) == 1
+        notebook.restore(key)
+    # In your own lab book nothing changes: a run is fine, and People is just a folder name.
+    assert notebook.create("People/colleague", "Run", "x", tags=["protocol run"])["readonly"] == ""
+
+
+def test_copy_to_any_lab_book_and_saving_over_someone_elses_changes(lab, nb):
+    with notebook.using("gibson-lab"):
+        p = notebook.create("Protocols", "Miniprep", "1. Spin", kind="protocol")
+        notebook.attach(p["path"], "gel.png", b"png")
+        notebook.update(p["path"], html=notebook.read(p["path"])["html"] + '<p><img src="2026-12-29_miniprep_files/gel.png"></p>'.replace("2026-12-29", p["path"].split("/")[-1][:10]))
+        c = notebook.copy_to(p["path"], "", "Methods")
+    # The copy: in your own lab book, a file of its own, attachments along, and where it came from.
+    assert c["book"] == "" and c["path"].startswith("Methods/") and c["version"] == 1 and c["id"] != p["id"]
+    assert c["type"] == "protocol" and c["attachments"] == ["gel.png"]
+    assert c["copied_from"]["book_name"] == "Gibson Lab" and c["copied_from"]["path"] == p["path"] and c["copied_from"]["version"] == 2
+    # Copy to within one lab book: the name gets -2 and the attachment links follow it.
+    d = notebook.copy_to(c["path"], "", "Methods")
+    assert d["path"].endswith("-2.html") and f"{d['path'].split('/')[-1][:-5]}_files/gel.png" in d["html"]
+    # And back to the lab drive, into your own folder there.
+    with notebook.using("gibson-lab"):
+        mine = notebook.own_area()
+    back = notebook.copy_to(c["path"], "gibson-lab", mine)
+    assert back["book"] == "gibson-lab" and back["copied_from"]["book"] == ""
+    with pytest.raises(notebook.NotebookError):
+        notebook.copy_to(c["path"], "gibson-lab", "People/colleague")
+    # Saving over a newer version is refused (the editor then offers to save a copy).
+    notebook.update(c["path"], body="theirs")
+    with pytest.raises(notebook.NotebookConflict, match="newer version"):
+        notebook.update(c["path"], body="mine", base_version=1)
+    assert notebook.update(c["path"], body="mine", base_version=2)["version"] == 3
+
+
+def test_shared_routes(lab, tmp_path):
+    c = TestClient(app)
+    t = c.get("/api/notebook?book=gibson-lab").json()
+    assert t["mine"].startswith("People/") and [b["name"] for b in t["books"]] == ["My lab book", "Gibson Lab"]
+    e = c.post("/api/notebook/entry?book=gibson-lab", json={"folder": "Protocols", "title": "PCR", "html": "<p>x</p>", "type": "protocol"}, headers=H).json()
+    assert c.get(f"/api/notebook/entry?book=gibson-lab&path={e['path']}").json()["shared"] is True
+    assert c.get(f"/api/notebook/entry?path={e['path']}").status_code == 400  # not in your own lab book
+    r = c.post("/api/notebook/entry/update?book=gibson-lab", json={"path": e["path"], "html": "<p>y</p>", "base_version": 0}, headers=H)
+    assert r.status_code == 409
+    cp = c.post("/api/notebook/entry/copy?book=gibson-lab", json={"path": e["path"], "to_book": "", "folder": "Lab"}, headers=H).json()
+    assert cp["book"] == "" and cp["copied_from"]["book"] == "gibson-lab"
+    assert c.post("/api/notebook/entry/copy?book=gibson-lab", json={"path": e["path"], "to_book": "", "folder": "Lab"}).status_code == 403
+    # A lab drive that isn't connected is reported, and your own lab book still works.
+    (tmp_path / "drive" / "Everyome").rename(tmp_path / "drive" / "away")
+    t = c.get("/api/notebook?book=gibson-lab").json()
+    assert "Can't reach Gibson Lab" in t["error"] and t["books"][1]["ok"] is False
+    assert c.get("/api/notebook").status_code == 200
+    assert c.post("/api/notebook/books/remove", json={"id": "gibson-lab"}, headers=H).json()["books"][1:] == []
+
+
+def test_mcp_can_use_a_shared_lab_book(lab, nb):
+    # Intent: the MCP server runs as its own process with HOME here, so it reads the same settings file.
+    (nb.parent / ".everyome").mkdir(exist_ok=True)
+    (nb.parent / ".everyome" / "notebook.json").write_text(notebook.SETTINGS.read_text())
+    out = _mcp(nb, [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "notebook_overview", "arguments": {}}},
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notebook_create_entry", "arguments": {
+                        "book": "Gibson Lab", "folder": "Protocols", "title": "Buffer", "body": "TAE", "kind": "protocol"}}},
+                    {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "notebook_list_entries", "arguments": {"book": "nope"}}}])
+    assert "Gibson Lab (id gibson-lab)" in out[0]["result"]["content"][0]["text"]
+    assert "Created Protocols/" in out[1]["result"]["content"][0]["text"]
+    assert out[2]["result"]["isError"]

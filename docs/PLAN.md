@@ -326,6 +326,16 @@ Each phase ends with a check you can see working.
 
 Phases 5 and 6 can run alongside 4 once phase 3 is done.
 
+### Lab book: shared lab books (2026-12-29)
+
+A lab can share a second lab book on its own drive (no server, no sync service): each person adds the folder in
+Settings, and Everyome reads and writes whichever book is open. Decisions: everyone reads everything; each person's
+`People/<username>` folder is changed only by them, the lab's other folders by anyone; protocols are run only from a
+copy in your own lab book (so runs, timers and the phone stay as they are), and the run is copied back with
+**Copy to…**, which works between any two books; phones get a view-only copy of shared books and copy into their own;
+a save over someone else's newer version is refused and offered as a separate copy; in a shared Bin only the person
+who deleted something deletes it for good. Not done yet: telling a copy that the lab's original has changed since.
+
 ### DNA suite: genome viewer (2026-12-03)
 
 A local module (no cluster), Everyome's own viewer rather than an embedded igv.js, so it follows the themes and adds no

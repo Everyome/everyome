@@ -66,6 +66,32 @@ buttons, keeping plate-map colours, shading and highlights. Protocol copies insi
 shows the version that was used. A line at the bottom gives the date printed, the file, and for protocols the version.
 Choose "Save as PDF" in the print dialog for a PDF.
 
+## Shared lab books (a lab drive)
+
+A folder on the lab's shared drive can be a second lab book that everyone in the lab opens, for example for the lab's
+protocols. Each person adds it once: **Settings → Shared lab books**, a name (such as *Gibson Lab*) and the folder
+(for example `/Volumes/GibsonLab/Everyome` on a Mac, `\\server\GibsonLab\Everyome` on Windows). Connect the drive
+first; Everyome never makes the drive's folder on your own computer. It then shows at the top of the lab book's
+sidebar, next to **My lab book**.
+
+- **Everyone reads everything.** Each person gets their own folder, **People › their username**, made the first time
+  they open the shared lab book. Other people's folders are read-only to you; the lab's other folders (Protocols, say)
+  can be changed by anyone.
+- **Protocols are run from your own lab book.** A protocol in a shared lab book has **Copy to my lab book to run it**
+  instead of Run: the copy goes to a folder you choose and opens in Run this protocol, so the run, its timers and the
+  saved "(run)" entry stay with your lab book (and your phone). To share how it went, use **Copy to…** on the run.
+- **Copy to…** on any entry or protocol copies it, with its attachments, into any folder of any lab book: your own,
+  a shared one, or the one it is in. The copy is a file of its own (version 1, its own history) and shows where it was
+  copied from.
+- **Two people editing at once.** If someone saves a file while you have it open, Save tells you and offers to save
+  yours next to it as "(my version)", so neither is lost. This works in your own lab book too.
+- **The Bin** of a shared lab book is shared: anyone can restore, but only the person who deleted something can
+  delete it for good.
+- **Drive not connected** (off the VPN, say): the shared lab book says so; your own lab book carries on as usual.
+- **Your phone or iPad** gets a view-only copy of each shared lab book when it syncs (text only; attachments stay on
+  the drive). It can be read anywhere, and anything in it can be copied into the phone's own lab book.
+- **Removing** a shared lab book in Settings only removes it from your computer; nothing on the drive changes.
+
 ## On your phone or iPad
 
 Everyome Pocket keeps a copy of the lab book on a phone or iPad, works offline, and syncs with this computer over your Wi-Fi. See [POCKET.md](POCKET.md).

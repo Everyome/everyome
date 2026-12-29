@@ -28,7 +28,9 @@ PROTOCOL = "2025-06-18"
 TOOLS = [
     {"name": "notebook_overview",
      "description": "Show the lab book's projects and folders (nested), with how many entries each holds, and where the lab book "
-                    "is kept. Use this first to find the right project or folder.",
+                    "is kept, plus any shared lab books (a lab drive everyone in the lab uses). Use this first to find the "
+                    "right project or folder. Every other tool works on the person's own lab book unless 'book' names a "
+                    "shared one.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "notebook_list_entries",
      "description": "List entries, protocols and daily logs in a folder, newest first (date, kind, title, path, tags, a short "
@@ -77,6 +79,12 @@ TOOLS = [
          "heading": {"type": "string", "description": "Optional heading for the added part."}},
          "required": ["path", "text"]}},
 ]
+# Intent: every tool but the overview can work on a shared lab book; the same rules apply as in the app (each person's
+# folder under People/ is theirs; protocol runs are kept in the person's own lab book).
+_BOOK_ARG = {"type": "string", "description": "A shared lab book's name or id from notebook_overview. Leave empty for the "
+                                              "person's own lab book (the usual place for their work)."}
+for _t in TOOLS:
+    _t["inputSchema"]["properties"]["book"] = _BOOK_ARG
 
 
 def _tree_text(nodes, depth=0) -> list[str]:
@@ -99,9 +107,26 @@ class Server:
         self.client = "assistant"
 
     def call(self, name: str, a: dict) -> str:
+        want = str(a.get("book") or "").strip()
+        bid = next((b["id"] for b in notebook.books() if want and want in (b["id"], b["name"])), None)
+        if want and bid is None:
+            raise notebook.NotebookError(f"No shared lab book called '{want}'. notebook_overview lists them.")
+        with notebook.using(bid or ""):
+            return self._call(name, a)
+
+    def _call(self, name: str, a: dict) -> str:
         if name == "notebook_overview":
             tree = notebook.tree()
-            return f"Lab book folder: {notebook.root()}\n" + ("\n".join(_tree_text(tree)) if tree else "No projects yet.")
+            which = f"Shared lab book '{notebook.book_name()}'" if notebook.shared() else "Lab book"
+            out = f"{which} folder: {notebook.root()}\n" + ("\n".join(_tree_text(tree)) if tree else "No projects yet.")
+            if not notebook.shared():
+                others = [b for b in notebook.books() if b["shared"]]
+                if others:
+                    out += "\n\nShared lab books (pass 'book' to use one): " + "; ".join(
+                        f"{b['name']} (id {b['id']}{'' if b['ok'] else ', not connected now'})" for b in others)
+            elif notebook.own_area():
+                out += f"\n\nThe person's own folder here: {notebook.own_area()}"
+            return out
         if name == "notebook_list_entries":
             folder = a.get("folder", "") or ""
             return _entries_text(notebook.list_entries(folder, recursive=a.get("recursive", True), kind=a.get("kind") or ""))

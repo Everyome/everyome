@@ -317,6 +317,11 @@ def _nb(fn, *a, **k):
         raise HTTPException(400, str(e))
 
 
+def _shared_get(book: str, doc_id: str) -> dict:
+    with notebook.using(book):
+        return notebook.sync_get(doc_id)
+
+
 def make_app(state) -> FastAPI:
     """The server phones talk to. Only the pocket web app, the catalogue and the sync API: none of the analysis API."""
     app = FastAPI(title="Everyome Pocket", docs_url=None, redoc_url=None, openapi_url=None)
@@ -351,11 +356,15 @@ def make_app(state) -> FastAPI:
     @app.get("/api/sync/manifest")
     def manifest(request: Request):
         _device(request)
-        return _nb(notebook.sync_manifest)
+        # Intent: shared lab books come along to be read on the phone (view only); see notebook.sync_shared.
+        return {**_nb(notebook.sync_manifest), "shared": _nb(notebook.sync_shared)}
 
     @app.get("/api/sync/doc")
-    def get_doc(request: Request, id: str):
+    def get_doc(request: Request, id: str, book: str = ""):
         _device(request)
+        if book:
+            # Intent: only reading goes to a shared lab book; every route that writes works on the phone's own lab book.
+            return _nb(_shared_get, book, id)
         return _nb(notebook.sync_get, id)
 
     @app.post("/api/sync/doc")

@@ -37,7 +37,7 @@ async function api(path, { method = "GET", body, headers = {} } = {}) {
   const r = await fetch(path, opt);
   const txt = await r.text();
   let data; try { data = txt ? JSON.parse(txt) : null; } catch { data = txt; }
-  if (!r.ok) throw new Error((data && data.detail) || `Request failed (${r.status})`);
+  if (!r.ok) { const err = new Error((data && data.detail) || `Request failed (${r.status})`); err.status = r.status; throw err; }
   return data;
 }
 function toast(msg, ok = false) {
@@ -773,10 +773,11 @@ VIEWS.prefs = async el => {
   }
   const nb = await api("/api/notebook"), bl = await api("/api/benchling/status");
   el.innerHTML = head("✦", "Settings", "General", "Where Everyome keeps your lab book, and its links to other tools.") +
-    `<h2>Lab book folder</h2><div class="card"><p>Entries are plain Markdown files in this folder, one per entry, with every earlier version kept in <code>.history</code>.
+    `<h2>Lab book folder</h2><div class="card"><p>Entries are HTML files in this folder (each opens in any browser), with every earlier version kept in <code>.history</code>.
       A synced or shared folder (OneDrive, a lab share) keeps it backed up and lets the lab read it.</p>
       <div class="pathrow"><input type="text" class="mono" id="nbroot" value="${esc(nb.root)}" aria-label="Lab book folder"><button class="btn primary small" id="nbsave">Use this folder</button></div>
       <small class="muted">Changing it doesn't move existing entries; move the folder yourself first if you want them to come along.</small></div>
+    <h2>Shared lab books</h2><div class="card" id="nbshared"></div>
     <h2>Benchling</h2><div class="card"><p>${bl.signed_in ? `Signed in to <b>${esc(bl.tenant)}.benchling.com</b>.` : bl.configured ? "Set up, not signed in." : "Not set up. Sending to Benchling needs an institutional (paid) Benchling account; with a free account, use <b>Copy for Benchling</b> on any entry or record instead."}</p>
       <div class="row"><button class="btn small" data-go="benchling">Benchling settings</button></div></div>
     <h2>Analyses</h2><div class="card"><p>${ST.state.connected ? `Connected to <b>${esc(ST.state.label)}</b>.` : "Not connected to a computer or cluster yet."}</p>
@@ -789,11 +790,35 @@ VIEWS.prefs = async el => {
   wireAppearance();
   pocketCard($("#pocket", el));
   updatesCard($("#updates", el));
+  sharedBooksCard($("#nbshared", el), nb.books || []);
   $("#nbsave", el).onclick = e => guarded(e.currentTarget, async () => {
     await api("/api/notebook/root", { method: "POST", body: { path: $("#nbroot", el).value.trim() }, headers: { "x-everyome": "notebook" } });
     toast("The lab book now lives in that folder.", true);
   });
 };
+
+// Shared lab books (core/notebook.py): a folder on the lab's drive that everyone in the lab adds here. Everyone reads
+// everything; each person writes in People/<their username> and the lab's shared folders.
+function sharedBooksCard(box, books) {
+  const H = { "x-everyome": "notebook" }, shared = books.filter(b => b.shared);
+  box.innerHTML = `<p>A folder on the lab's shared drive becomes a second lab book everyone in the lab can open, for example for protocols.
+      Everyone can read everything in it; you get your own folder (People › your username) and can add shared folders.
+      Protocols in it are run from a copy in your own lab book, and your phone or iPad gets a view-only copy when it syncs.</p>
+    ${shared.length ? `<ul>${shared.map(b => `<li><b>${esc(b.name)}</b> <code>${esc(b.path)}</code>${b.ok ? "" : ' <span class="small muted">(not connected now)</span>'}
+      <button class="btn small" data-unshare="${esc(b.id)}">Remove from this computer</button></li>`).join("")}</ul>` : ""}
+    <div class="pathrow"><input type="text" id="nbshname" placeholder="Name, e.g. Gibson Lab" aria-label="Shared lab book name" style="max-width:14em">
+      <input type="text" class="mono" id="nbshpath" placeholder="${navigator.platform.startsWith("Win") ? "e.g. \\\\server\\GibsonLab\\Everyome" : "e.g. /Volumes/GibsonLab/Everyome"}" aria-label="Folder on the lab drive">
+      <button class="btn primary small" id="nbshadd">Add</button></div>
+    <small class="muted">Connect the lab drive first (Finder → Go → Connect to Server on a Mac). Everyone in the lab adds the same folder. Removing it here leaves the files on the drive.</small>`;
+  $("#nbshadd", box).onclick = e => guarded(e.currentTarget, async () => {
+    const r = await api("/api/notebook/books/add", { method: "POST", body: { name: $("#nbshname", box).value.trim(), path: $("#nbshpath", box).value.trim() }, headers: H });
+    sharedBooksCard(box, r.books); toast(`${r.book.name} is in the lab book's sidebar.`, true);
+  });
+  box.querySelectorAll("[data-unshare]").forEach(b => b.onclick = ev => guarded(ev.currentTarget, async () => {
+    const r = await api("/api/notebook/books/remove", { method: "POST", body: { id: b.dataset.unshare }, headers: H });
+    sharedBooksCard(box, r.books); toast("Removed from this computer. The files on the lab drive are untouched.", true);
+  }));
+}
 
 // Settings on the computer: let phones and iPads sync (Everyome Pocket, core/pocket.py), add one, or remove one.
 async function pocketCard(box) {

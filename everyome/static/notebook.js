@@ -6,10 +6,13 @@
 "use strict";
 
 const NB_HEAD = { "x-everyome": "notebook" };
-const nbPost = (path, body) => api(path, { method: "POST", body, headers: NB_HEAD });
+// Intent: every call names the lab book it is for: "" is your own, otherwise a shared lab book (core/notebook.py).
+const nbIn = (path, book = NB.book) => book ? `${path}${path.includes("?") ? "&" : "?"}book=${encodeURIComponent(book)}` : path;
+const nbGet = (path, book) => api(nbIn(path, book));
+const nbPost = (path, body, book) => api(nbIn(path, book), { method: "POST", body, headers: NB_HEAD });
 // Where the lab book is: the folder shown, the file open (null = folder view; "" = new, not saved yet), whether it is
 // being edited, a search, a list filter ("protocol"), the kind of new file, and whether the editor has unsaved work.
-const NB = { folder: "", entry: null, edit: false, q: "", kind: "", newKind: "entry", logNote: false, tree: null, root: "",
+const NB = { book: "", books: [], mine: "", folder: "", entry: null, edit: false, q: "", kind: "", newKind: "entry", logNote: false, tree: null, root: "",
   open: new Set(), dirty: false, seed: "", docHandlers: [], run: null };
 const KIND = { entry: "Entry", protocol: "Protocol", log: "Daily log" };
 
@@ -85,6 +88,7 @@ const copyForBenchling = (markdown, entryPath = "") => nbCopy(nbMd(markdown, ent
 
 // File the open run's record as an entry (Record page button). The modal is read before it closes.
 async function nbAddRun() {
+  NB.book = "";  // Intent: analysis records go to your own lab book; copy them to a shared one afterwards.
   const t = await api("/api/notebook");
   const opts = nbFolderOptions(t.tree);
   const folder0 = NB.folder || (opts[0] || [""])[0];
@@ -116,8 +120,8 @@ function nbFolderOptions(tree) {
 // Intent: files keep attachment links relative ("<name>_files/gel.png") so they open anywhere; in the page they are
 // fetched through the API. data-src keeps the file's own link so the editor can put it back when saving.
 function nbFix(root, entryPath) {
-  if (window.EveryomePocket) { window.EveryomePocket.fixFiles(root, entryPath); root.querySelectorAll("a[href]").forEach(a => { a.target = "_blank"; a.rel = "noopener"; }); return; }
-  const fileUrl = u => `/api/notebook/file?path=${encodeURIComponent(entryPath)}&name=${encodeURIComponent(u.split("/").pop())}`;
+  if (window.EveryomePocket) { window.EveryomePocket.fixFiles(root, entryPath, NB.book); root.querySelectorAll("a[href]").forEach(a => { a.target = "_blank"; a.rel = "noopener"; }); return; }
+  const fileUrl = u => nbIn(`/api/notebook/file?path=${encodeURIComponent(entryPath)}&name=${encodeURIComponent(u.split("/").pop())}`);
   root.querySelectorAll("img[src]").forEach(im => {
     const u = im.getAttribute("src");
     if (entryPath && /^[^/:]+_files\/[^/]+$/.test(u)) { im.dataset.src = u; im.src = fileUrl(u); }
@@ -147,19 +151,24 @@ function nbSide(side) {
       <button data-folder="${esc(n.path)}" ${here ? 'aria-current="page"' : ""}>${esc(n.name)}${n.entries ? `<span class="tick">${n.entries}</span>` : ""}</button></div>
       ${n.children.length && open ? `<ol>${n.children.map(node).join("")}</ol>` : ""}</li>`;
   };
-  const tree = NB.tree || [];
-  side.innerHTML = `<div class="grp"><span class="medal" aria-hidden="true">✎</span><span class="label">Lab book</span></div>
-    <div style="padding:0 6px 8px"><input type="search" id="nbq" placeholder="Search the lab book" aria-label="Search the lab book" value="${esc(NB.q)}" style="width:100%"></div>
+  const tree = NB.tree || [], bk = nbBook();
+  // Intent: with a shared lab book set up, the sidebar starts with the books to switch between.
+  const books = NB.books.length > 1 ? `<ol class="nbtree nbbooks" aria-label="Lab books">${NB.books.map(b => `<li><div class="nbrow"><span class="nbtwist" aria-hidden="true">${b.shared ? "⇄" : "✎"}</span>
+      <button data-book="${esc(b.id)}" ${b.id === NB.book ? 'aria-current="page"' : ""} ${b.ok === false ? 'title="Not connected"' : ""}>${esc(b.name)}${b.shared ? `<span class="tick">${b.ok === false ? "not connected" : b.viewonly ? "view only" : "shared"}</span>` : ""}</button></div></li>`).join("")}</ol>` : "";
+  side.innerHTML = `<div class="grp"><span class="medal" aria-hidden="true">✎</span><span class="label">Lab book</span></div>${books}
+    <div style="padding:0 6px 8px"><input type="search" id="nbq" placeholder="Search ${esc(bk.shared ? bk.name : "the lab book")}" aria-label="Search ${esc(bk.shared ? bk.name : "the lab book")}" value="${esc(NB.q)}" style="width:100%"></div>
     <ol class="nbtree"><li><div class="nbrow"><span class="nbtwist"></span><button data-folder="" ${NB.folder === "" && !NB.q && !NB.kind ? 'aria-current="page"' : ""}>All entries</button></div></li>
+      ${NB.mine ? `<li><div class="nbrow"><span class="nbtwist"></span><button data-folder="${esc(NB.mine)}" ${NB.folder === NB.mine && !NB.q && !NB.kind ? 'aria-current="page"' : ""}>My folder</button></div></li>` : ""}
       <li><div class="nbrow"><span class="nbtwist"></span><button data-kind="protocol" ${NB.kind === "protocol" && !NB.q ? 'aria-current="page"' : ""}>All protocols</button></div></li>
       ${tree.map(node).join("")}
       <li><div class="nbrow"><span class="nbtwist"></span><button data-kind="bin" ${NB.kind === "bin" && !NB.q ? 'aria-current="page"' : ""}>Bin</button></div></li></ol>
-    <div style="padding:10px 6px"><button class="btn small" id="nbnewproj">New project</button></div>
+    ${bk.viewonly ? "" : `<div style="padding:10px 6px"><button class="btn small" id="nbnewproj">${bk.shared ? "New shared folder" : "New project"}</button></div>`}
     <p class="credit">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
   side.onclick = e => {
-    const tw = e.target.closest("[data-twist]"), f = e.target.closest("[data-folder]"), k = e.target.closest("[data-kind]");
+    const tw = e.target.closest("[data-twist]"), f = e.target.closest("[data-folder]"), k = e.target.closest("[data-kind]"), bb = e.target.closest("[data-book]");
     if (tw) { const p = tw.dataset.twist; NB.open.has(p) ? NB.open.delete(p) : NB.open.add(p); nbSide(side); return; }
-    if ((f || k) && !nbLeaveOk()) return;
+    if ((f || k || bb) && !nbLeaveOk()) return;
+    if (bb) { nbSwitch(bb.dataset.book); return; }
     if (f) { NB.folder = f.dataset.folder; NB.kind = ""; NB.q = ""; nbReset(); nbOpenParents(NB.folder); go("notebook"); }
     if (k) { NB.kind = k.dataset.kind; NB.folder = ""; NB.q = ""; nbReset(); go("notebook"); }
     if (e.target.id === "nbnewproj") guarded(e.target, () => nbMakeFolder(""));
@@ -168,6 +177,22 @@ function nbSide(side) {
   q.onkeydown = e => { if (e.key === "Enter" && nbLeaveOk()) { NB.q = q.value.trim(); NB.kind = ""; nbReset(); go("notebook"); } };
 }
 SIDES.notebook = nbSide;
+// The open lab book's details ("" = your own), and switching to another one at its top.
+function nbBook(id = NB.book) { return NB.books.find(b => b.id === id) || { id, name: id ? id : "My lab book", shared: !!id }; }
+function nbSwitch(book, folder = "") {
+  NB.book = book; NB.folder = folder; NB.kind = ""; NB.q = ""; NB.open = new Set(); nbReset();
+  if (folder) nbOpenParents(folder);
+  go("notebook");
+}
+// Intent: in a shared lab book each person's folder under People/ is changed only by them (the server checks too).
+function nbFolderLocked(folder) {
+  if (nbBook().viewonly) return "On a phone or iPad, shared lab books are view only. Copy what you need to your own lab book.";
+  if (!NB.book) return "";
+  const p = folder.split("/");
+  if (p[0] !== "People") return "";
+  if (p.length === 1) return "The People folder holds everyone's own folders.";
+  return NB.mine && (folder === NB.mine || folder.startsWith(NB.mine + "/")) ? "" : `This is ${p[1]}'s folder. You can read and copy what's here.`;
+}
 function nbReset() { NB.entry = null; NB.edit = false; NB.logNote = false; NB.dirty = false; NB.run = null; }
 function nbOpenParents(path) { const parts = path.split("/"); for (let k = 1; k < parts.length; k++) NB.open.add(parts.slice(0, k).join("/")); if (path) NB.open.add(path); }
 
@@ -192,25 +217,41 @@ function nbOffDoc() { NB.docHandlers.forEach(([t, f]) => document.removeEventLis
 // ------------------------------------------------------------------ the page
 VIEWS.notebook = async el => {
   nbOffDoc();
-  const t = await api("/api/notebook"); NB.tree = t.tree; NB.root = t.root;
+  let t = await nbGet("/api/notebook");
+  if (t.books && NB.book && !t.books.some(b => b.id === NB.book)) { NB.book = ""; nbReset(); t = await nbGet("/api/notebook"); }
+  NB.tree = t.tree; NB.root = t.root; NB.books = t.books || []; NB.mine = t.mine || "";
   nbSide($("#side"));
+  const bk = nbBook();
+  if (t.error) {
+    el.innerHTML = head("⇄", "Lab book", bk.name, "") + `<div class="empty"><p><b>${esc(t.error)}</b></p>
+      <p class="small">Your own lab book is still here. Everything in ${esc(bk.name)} is on the lab drive, so it comes back as soon as the drive does.</p>
+      <div class="row"><button class="btn primary" id="nbretry">Try again</button><button class="btn" id="nbmy">Open my lab book</button></div></div>`;
+    $("#nbretry", el).onclick = () => go("notebook");
+    $("#nbmy", el).onclick = () => nbSwitch("");
+    return;
+  }
+  if (NB.run && NB.book) NB.run = null;  // Intent: protocols are only run from your own lab book.
   if (NB.run) return nbRun(el);
   if (NB.entry !== null) return NB.edit ? nbEditor(el) : nbEntry(el);
   if (NB.kind === "bin" && !NB.q) return nbBin(el);
   const qs = NB.q ? `q=${encodeURIComponent(NB.q)}` : NB.kind ? `kind=${NB.kind}` : `folder=${encodeURIComponent(NB.folder)}`;
-  const all = (await api(`/api/notebook/entries?${qs}`)).entries;
+  const all = (await nbGet(`/api/notebook/entries?${qs}`)).entries;
   const project = NB.q || NB.kind ? "" : NB.folder.split("/")[0];
   const log = project ? all.find(x => x.type === "log" && x.path === `${project}/daily-log.html`) : null;
-  const list = all.filter(x => x !== log);
+  const list = all.filter(x => x !== log || nbBook().viewonly);
   const crumbs = NB.kind ? "All protocols" : NB.folder ? NB.folder.split("/").join(" › ") : "All entries";
   const find = (ns, p) => { for (const n of ns) { if (n.path === p) return n; const c = find(n.children, p); if (c) return c; } return null; };
   const subs = project ? (find(t.tree, NB.folder)?.children || []) : [];
+  const locked = nbFolderLocked(NB.folder);
   const lede = NB.q ? `${list.length} match${list.length === 1 ? "es" : ""}.` : NB.kind ? "Reusable methods. An entry that uses one links to it and keeps a copy of the version used."
-    : NB.folder ? "" : `Everything, newest first. Kept as files in <code>${esc(NB.root)}</code>.`;
-  el.innerHTML = head("✎", "Lab book", NB.q ? `Search: ${NB.q}` : crumbs, lede) +
-    `<div class="row" style="margin-bottom:14px">${project ? `<button class="btn primary" data-new="entry">New entry</button><button class="btn" data-new="protocol">New protocol</button><button class="btn" id="nbsub">New folder here</button><button class="btn danger" id="nbdelf">${NB.folder.includes("/") ? "Delete folder" : "Delete project"}</button>` : ""}
-      ${!NB.folder && !NB.q && !NB.kind ? `<button class="btn primary" id="nbproj">New project</button>` : ""}</div>` +
-    (project ? `<div class="nblog card"><div><span class="nbkind log">Daily log</span> <b>${esc(project)}</b>
+    : NB.folder ? (locked ? esc(locked) : "") : bk.viewonly ? `A view-only copy from your computer's last sync${bk.synced ? ` (${esc(bk.synced)})` : ""}. Copy anything you need into your own lab book.`
+    : bk.shared ? `Shared with everyone who can reach <code>${esc(NB.root)}</code>. Everyone can read everything; your own folder is <b>${esc(NB.mine)}</b>. Protocols are run from a copy in your own lab book.`
+    : `Everything, newest first. Kept as files in <code>${esc(NB.root)}</code>.`;
+  const inPeople = project === "People";
+  el.innerHTML = head(bk.shared ? "⇄" : "✎", bk.shared ? bk.name : "Lab book", NB.q ? `Search: ${NB.q}` : crumbs, lede) +
+    `<div class="row" style="margin-bottom:14px">${project && !locked ? `<button class="btn primary" data-new="entry">New entry</button><button class="btn" data-new="protocol">New protocol</button><button class="btn" id="nbsub">New folder here</button>${NB.folder === NB.mine ? "" : `<button class="btn danger" id="nbdelf">${NB.folder.includes("/") ? "Delete folder" : "Delete project"}</button>`}` : ""}
+      ${!NB.folder && !NB.q && !NB.kind && !bk.viewonly ? `<button class="btn primary" id="nbproj">${bk.shared ? "New shared folder" : "New project"}</button>` : ""}</div>` +
+    (project && !inPeople && !bk.viewonly ? `<div class="nblog card"><div><span class="nbkind log">Daily log</span> <b>${esc(project)}</b>
         <span class="small muted">${log ? ` · last added ${esc(log.modified)}` : " · one running log for the project; each day gets its own section at the top."}</span></div>
         <div class="row"><button class="btn primary small" id="nblogadd">Add to today</button>${log ? `<button class="btn small" data-entry="${esc(log.path)}">Open log</button>` : ""}</div></div>` : "") +
     (subs.length ? `<div class="chips" style="margin-bottom:14px">${subs.map(n => `<button class="chip" data-sub="${esc(n.path)}">▸ ${esc(n.name)}</button>`).join("")}</div>` : "") +
@@ -247,7 +288,7 @@ async function nbMakeFolder(parent) {
 
 async function nbEntry(el) {
   let e;
-  try { e = await api(`/api/notebook/entry?path=${encodeURIComponent(NB.entry)}`); }
+  try { e = await nbGet(`/api/notebook/entry?path=${encodeURIComponent(NB.entry)}`); }
   catch (err) { NB.entry = null; return VIEWS.notebook(el); }
   const folder = e.path.split("/").slice(0, -1).join("/");
   const bl = await api("/api/benchling/status").catch(() => ({}));
@@ -255,31 +296,42 @@ async function nbEntry(el) {
     : l.url ? `<a class="tag" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a>` : "").join(" ");
   const protos = e.protocols.map(p => `<button class="tag linkish" data-entry="${esc(p.path)}">Protocol: ${esc(p.title || p.path.split("/").pop())} · v${esc(p.version)}</button>`).join(" ");
   const badge = e.type !== "entry" ? `<span class="nbkind ${e.type}">${KIND[e.type]}${e.type === "protocol" ? ` v${e.version}` : ""}</span> ` : "";
-  el.innerHTML = `<div class="kicker"><span class="medal" aria-hidden="true">✎</span><span class="label">${esc(folder.split("/").join(" › "))}</span></div>
+  // Intent: what this lab book allows: a shared one's protocols are run from your own copy, other people's folders
+  // (and everything on a phone's view-only copy) are read and copied, not changed.
+  const bk = nbBook(), ro = e.readonly || (bk.viewonly ? nbFolderLocked(folder) : ""), cf = e.copied_from;
+  const from = cf ? `<p class="small muted">Copied ${esc(String(cf.copied || "").slice(0, 10))} from <b>${esc(cf.book_name || "My lab book")}</b> · ${esc(String(cf.path || "").split("/").join(" › "))}${cf.version ? ` · version ${esc(cf.version)}` : ""}${cf.author ? ` · by ${esc(cf.author)}` : ""}</p>` : "";
+  const runBtn = e.type !== "protocol" ? "" : bk.shared
+    ? `<button class="btn primary" id="nbrunmine">Copy to my lab book to run it</button>`
+    : `<button class="btn primary" id="nbrun">${nbRunDraft(e.path) ? `Carry on with the run (started ${esc(nbClock(nbRunDraft(e.path).started))})` : "Run this protocol"}</button>`;
+  el.innerHTML = `<div class="kicker"><span class="medal" aria-hidden="true">${bk.shared ? "⇄" : "✎"}</span><span class="label">${bk.shared ? `${esc(bk.name)} › ` : ""}${esc(folder.split("/").join(" › "))}</span></div>
     <h1>${badge}${esc(e.title)}</h1>
     <p class="small muted">${e.type === "log" ? "Newest day first" : esc(e.date)} · ${esc(e.author)}${e.modified && e.modified !== e.created ? ` · changed ${esc(e.modified)}` : ""}${e.source && e.source !== "everyome" ? ` · from ${esc(e.source)}` : ""}
-      ${e.tags.filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join(" ")} ${links} ${protos}</p>
+      ${e.tags.filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join(" ")} ${links} ${protos}</p>${from}
+    ${ro ? `<p class="small nbnoprint"><b>Read only here.</b> ${esc(ro)}</p>` : ""}
     <div class="row" style="margin:12px 0 16px"><button class="btn" id="nbback">← ${esc(folder.split("/").pop())}</button>
-      ${e.type === "log" ? `<button class="btn primary" id="nblogadd">Add to today</button><button class="btn" id="nbedit">Edit log</button>`
-        : e.type === "protocol" ? `<button class="btn primary" id="nbrun">${nbRunDraft(e.path) ? `Carry on with the run (started ${esc(nbClock(nbRunDraft(e.path).started))})` : "Run this protocol"}</button><button class="btn" id="nbedit">Edit</button>`
+      ${ro ? runBtn : e.type === "log" ? `<button class="btn primary" id="nblogadd">Add to today</button><button class="btn" id="nbedit">Edit log</button>`
+        : e.type === "protocol" ? `${runBtn}<button class="btn" id="nbedit">Edit</button>`
         : `<button class="btn primary" id="nbedit">Edit</button>`}
-      ${e.type === "protocol" ? `<button class="btn" id="nbuse">Use in a new entry</button>` : ""}
-      <button class="btn" id="nbhist">Earlier versions</button>${e.type === "log" ? "" : `<button class="btn" id="nbmove">Move</button>`}<button class="btn" id="nbprint">Print or save as PDF</button><button class="btn" id="nbcopy">Copy for Benchling</button>
-      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}<button class="btn danger" id="nbdel">${e.type === "log" ? "Delete log" : "Delete"}</button></div>
+      ${e.type === "protocol" && !bk.shared ? `<button class="btn" id="nbuse">Use in a new entry</button>` : ""}
+      ${e.type === "log" ? "" : `<button class="btn" id="nbcopyto">Copy to…</button>`}
+      <button class="btn" id="nbhist">Earlier versions</button>${e.type === "log" || ro ? "" : `<button class="btn" id="nbmove">Move</button>`}<button class="btn" id="nbprint">Print or save as PDF</button><button class="btn" id="nbcopy">Copy for Benchling</button>
+      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}${ro ? "" : `<button class="btn danger" id="nbdel">${e.type === "log" ? "Delete log" : "Delete"}</button>`}</div>
     <div class="nbsheet" id="nbsheet"></div>
     <p class="nbprintonly small">Printed ${esc(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} from the Everyome lab book · ${esc(e.path)}${e.type === "protocol" ? ` · protocol version ${e.version}` : ""}</p>
     ${e.type === "protocol" ? `<h2 class="nbnoprint">Used in</h2>${e.used_in.length ? `<ul class="nbnoprint">${e.used_in.map(u => `<li><button class="linkish" data-entry="${esc(u.path)}">${esc(u.date)} · ${esc(u.title)}</button> <span class="small muted">used version ${esc(u.protocol_version)}${u.protocol_version !== e.version ? " (an earlier one)" : ""}</span></li>`).join("")}</ul>` : `<p class="small muted nbnoprint">No entry has used this protocol yet.</p>`}` : ""}
     ${e.attachments.length ? `<div class="nbnoprint" id="nbatt"><h2>Attachments</h2><ul>${e.attachments.map(a => `<li><a href="${esc(e.path.split("/").pop().replace(/\.(md|html)$/, ""))}_files/${esc(a)}">${esc(a)}</a></li>`).join("")}</ul></div>` : ""}
-    <p class="small muted nbnoprint" style="margin-top:14px">File: <code>${esc(NB.root)}/${esc(e.path)}</code></p>`;
+    ${NB.root ? `<p class="small muted nbnoprint" style="margin-top:14px">File: <code>${esc(NB.root)}/${esc(e.path)}</code></p>` : ""}`;
   $("#nbsheet", el).appendChild(nbShow(e.html, e.path));
   if ($("#nbatt", el)) nbFix($("#nbatt", el), e.path);
   el.onclick = ev => { const b = ev.target.closest("[data-entry]"); if (b) { NB.entry = b.dataset.entry; NB.edit = false; go("notebook"); } };
   $("#nbback", el).onclick = () => { NB.entry = null; NB.folder = folder; go("notebook"); };
-  $("#nbedit", el).onclick = () => { NB.edit = true; NB.logNote = false; NB.dirty = false; go("notebook"); };
+  if ($("#nbedit", el)) $("#nbedit", el).onclick = () => { NB.edit = true; NB.logNote = false; NB.dirty = false; go("notebook"); };
+  if ($("#nbcopyto", el)) $("#nbcopyto", el).onclick = ev => guarded(ev.currentTarget, () => nbCopyTo(e));
+  if ($("#nbrunmine", el)) $("#nbrunmine", el).onclick = ev => guarded(ev.currentTarget, () => nbCopyTo(e, { book: "", run: true }));
   if ($("#nblogadd", el)) $("#nblogadd", el).onclick = () => { NB.folder = folder; NB.entry = ""; NB.logNote = true; NB.edit = true; NB.dirty = false; go("notebook"); };
   if ($("#nbrun", el)) $("#nbrun", el).onclick = () => { NB.run = e.path; NB.folder = folder; go("notebook"); };
   if ($("#nbuse", el)) $("#nbuse", el).onclick = ev => guarded(ev.currentTarget, async () => {
-    const b = await api(`/api/notebook/protocol-block?path=${encodeURIComponent(e.path)}`);
+    const b = await nbGet(`/api/notebook/protocol-block?path=${encodeURIComponent(e.path)}`);
     NB.folder = folder; NB.entry = ""; NB.newKind = "entry"; NB.logNote = false; NB.seed = `<p><br></p>${b.html}`; NB.edit = true; NB.dirty = false; go("notebook");
   });
   $("#nbprint", el).onclick = () => nbPrint($("#nbsheet", el));
@@ -289,7 +341,7 @@ async function nbEntry(el) {
     await modal("Sent to Benchling", `<p>New notebook entry: <a href="${esc(r.url || "#")}" target="_blank" rel="noopener">${esc(r.name)}</a></p>`, [{ text: "Done", value: true, primary: true }]);
   });
   $("#nbhist", el).onclick = ev => guarded(ev.currentTarget, async () => {
-    const v = (await api(`/api/notebook/history?path=${encodeURIComponent(e.path)}`)).versions;
+    const v = (await nbGet(`/api/notebook/history?path=${encodeURIComponent(e.path)}`)).versions;
     const m = modal("Earlier versions", v.length ? `<p class="small">Newest first. Every save keeps the version before it.</p>${v.map((x, k) => `<details><summary>${esc(x.modified || x.version)} · ${esc(x.title)}${e.type === "protocol" ? ` · v${x.number}` : ""}</summary><div data-ver="${k}"></div></details>`).join("")}`
       : "<p>No earlier versions: this hasn't been changed since it was made.</p>", [{ text: "Close", value: true, primary: true }]);
     document.querySelectorAll(".modal [data-ver]").forEach(d => d.appendChild(nbShow(v[+d.dataset.ver].html, e.path)));
@@ -305,6 +357,49 @@ async function nbEntry(el) {
     const r = await nbPost("/api/notebook/entry/move", { path: e.path, folder: sel.value });
     NB.entry = r.path; NB.folder = sel.value; go("notebook"); toast("Moved.", true);
   });
+}
+
+// Copy to…: a copy of an entry or protocol (with its attachments) in any folder of any lab book: your own, a shared
+// lab book, or this one. The copy has its own history and remembers where it came from. With run, the copy goes to
+// your own lab book and opens in Run this protocol (shared protocols are only run from your own copy).
+async function nbCopyTo(e, { book = null, run = false } = {}) {
+  const here = NB.book, from = e.path.split("/").slice(0, -1).join("/");
+  // Intent: phones keep shared lab books view only, so a copy there goes to the phone's own lab book.
+  const targets = NB.books.filter(b => b.ok !== false && !b.viewonly && (book === null || b.id === book));
+  if (!targets.length) targets.push({ id: "", name: "My lab book" });
+  const start = book !== null ? book : here ? "" : (targets.find(b => b.shared) || targets[0]).id;
+  const m = modal(run ? "Copy to your lab book to run it" : "Copy to…", `${run ? `<p>Protocols in a shared lab book are run from your own copy, so the run and its timers are kept with your lab book (and on your phone). Afterwards, use <b>Copy to…</b> on the run to share it here.</p>` : `<p>The copy is a file of its own: changing one doesn't change the other. It notes where it came from.</p>`}
+    <label class="field" ${targets.length > 1 ? "" : "hidden"}><span>Lab book</span><select id="nbcbook">${targets.map(b => `<option value="${esc(b.id)}" ${b.id === start ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>
+    <label class="field"><span>Folder</span><select id="nbcfolder"><option>Loading…</option></select></label>
+    <label class="field" id="nbcnewwrap" hidden><span>New folder name</span><input type="text" id="nbcnew" placeholder="e.g. Protocols"></label>`,
+    [{ text: "Cancel", value: false }, { text: run ? "Copy and run" : "Copy", value: true, primary: true }]);
+  const bookSel = $("#nbcbook"), sel = $("#nbcfolder"), nw = $("#nbcnew"), wrap = $("#nbcnewwrap");
+  let mine = "";
+  const fill = async () => {
+    const t = await nbGet("/api/notebook", bookSel.value).catch(err => ({ tree: [], error: err.message }));
+    mine = t.mine || "";
+    const ok = path => { const p = path.split("/"); return !bookSel.value || p[0] !== "People" || (p.length > 1 && (path === mine || path.startsWith(mine + "/"))); };
+    const opts = nbFolderOptions(t.tree || []).filter(([v]) => ok(v));
+    const pick = bookSel.value === here && opts.some(([v]) => v === from) ? from : mine || (bookSel.value === here ? NB.folder : "") || (opts[0] || [""])[0];
+    sel.innerHTML = t.error ? `<option value="">${esc(t.error)}</option>` : opts.map(([v, l]) => `<option value="${esc(v)}" ${v === pick ? "selected" : ""}>${esc(l)}</option>`).join("") +
+      `<option value=":new">${bookSel.value ? "New shared folder…" : "New project…"}</option>`;
+    wrap.hidden = sel.value !== ":new";
+  };
+  bookSel.onchange = fill; sel.onchange = () => { wrap.hidden = sel.value !== ":new"; };
+  await fill();
+  if (!(await m)) return;
+  const to = bookSel.value;
+  let folder = sel.value;
+  if (folder === ":new") {
+    if (!nw.value.trim()) throw new Error("Give the new folder a name.");
+    folder = (await nbPost("/api/notebook/folder", { parent: "", name: nw.value.trim() }, to)).path;
+  }
+  if (!folder) throw new Error("Choose a folder to copy it to.");
+  const r = await nbPost("/api/notebook/entry/copy", { path: e.path, to_book: to, folder });
+  NB.book = to; NB.folder = folder; NB.kind = ""; NB.q = ""; nbReset(); nbOpenParents(folder);
+  if (run) NB.run = r.path; else NB.entry = r.path;
+  go("notebook");
+  toast(`Copied to ${to ? nbBook(to).name : "your lab book"}.`, true);
 }
 
 // Intent: Delete moves the file to the Bin, where it can be restored; nothing is erased until the Bin is emptied.
@@ -336,7 +431,7 @@ async function nbDeleteFolder(path, node) {
 
 // The Bin: deleted entries and protocols, newest first, each with Restore and Delete for good.
 async function nbBin(el) {
-  const items = (await api("/api/notebook/bin")).items;
+  const items = (await nbGet("/api/notebook/bin")).items;
   const where = window.EVERYOME_POCKET ? "Things deleted on this device wait here. Things deleted on your computer are in its Bin."
     : "Deleted entries, protocols, daily logs, folders and projects wait here, with their attachments and earlier versions, until you restore them or delete them for good. Things deleted on a paired phone or iPad come here too.";
   el.innerHTML = head("✎", "Lab book", "Bin", where) +
@@ -417,7 +512,7 @@ function nbToolbar() {
 async function nbEditor(el) {
   const isNew = NB.entry === "", logNote = isNew && NB.logNote;
   const kind = logNote ? "log" : isNew ? NB.newKind : null;
-  let e = isNew ? { title: "", html: NB.seed || "", tags: [], path: "", type: kind, version: 0 } : await api(`/api/notebook/entry?path=${encodeURIComponent(NB.entry)}`);
+  let e = isNew ? { title: "", html: NB.seed || "", tags: [], path: "", type: kind, version: 0 } : await nbGet(`/api/notebook/entry?path=${encodeURIComponent(NB.entry)}`);
   NB.seed = "";
   const folder = isNew ? NB.folder : e.path.split("/").slice(0, -1).join("/");
   const project = folder.split("/")[0];
@@ -538,7 +633,7 @@ async function nbEditor(el) {
     if (window.EveryomePocket) d = await window.EveryomePocket.attach(e.path, f);
     else {
       const fd = new FormData(); fd.append("file", f);
-      const r = await fetch(`/api/notebook/attach?path=${encodeURIComponent(e.path)}`, { method: "POST", body: fd, headers: NB_HEAD });
+      const r = await fetch(nbIn(`/api/notebook/attach?path=${encodeURIComponent(e.path)}`), { method: "POST", body: fd, headers: NB_HEAD });
       d = await r.json(); if (!r.ok) throw new Error(d.detail || "Upload failed.");
     }
     insert(`${d.html} `); nbFix(page, e.path);
@@ -578,7 +673,22 @@ async function nbEditor(el) {
     let r;
     if (logNote) r = await nbPost("/api/notebook/log", { project, html: html() });
     else if (!e.path) r = await nbPost("/api/notebook/entry", { folder, type: kind, html: html(), ...fields() });
-    else r = await nbPost("/api/notebook/entry/update", { path: e.path, html: html(), ...fields() });
+    else {
+      try { r = await nbPost("/api/notebook/entry/update", { path: e.path, html: html(), ...fields(), base_version: e.version }); }
+      catch (err) {
+        if (err.status !== 409) throw err;
+        // Intent: someone else saved this file while it was open here (most likely on a shared lab drive). Theirs is
+        // kept; this version can be saved next to it as a copy, so neither is lost.
+        const keep = await modal("Saved by someone else meanwhile", `<p>${esc(err.message)}</p>
+          <p>Saving now would replace their changes. Save yours next to it as a separate copy instead, then compare the two.</p>`,
+          [{ text: "Keep editing", value: false }, { text: "Save mine as a copy", value: true, primary: true }]);
+        if (!keep) { const stop = new Error("Not saved yet."); stop.quiet = true; throw stop; }
+        const f = fields();
+        r = await nbPost("/api/notebook/entry", { folder, type: e.type === "protocol" ? "protocol" : "entry", html: html(), ...f, title: `${f.title || e.title} (my version)` });
+      }
+    }
+    // Intent: a later save from this editor (Save after "Save and quit", say) builds on the version just saved.
+    if (!logNote) e = r;
     NB.dirty = false;
     return r;
   };
@@ -763,7 +873,7 @@ async function nbPlateDialog(fig) {
 
 // ------------------------------------------------------------------ protocols in entries
 async function nbProtocolDialog(selfPath) {
-  const list = (await api("/api/notebook/protocols")).protocols.filter(x => x.path !== selfPath);
+  const list = (await nbGet("/api/notebook/protocols")).protocols.filter(x => x.path !== selfPath);
   if (!list.length) {
     await modal("Add a protocol", `<p>No protocols yet. Open a project and choose <b>New protocol</b> to write one; then it can be added to any entry.</p>`, [{ text: "OK", value: true, primary: true }]);
     return null;
@@ -773,7 +883,7 @@ async function nbProtocolDialog(selfPath) {
     [{ text: "Cancel", value: false }, { text: "Add", value: true, primary: true }]);
   const s = $("#nbproto");
   if (!(await m)) return null;
-  return (await api(`/api/notebook/protocol-block?path=${encodeURIComponent(s.value)}`)).html;
+  return (await nbGet(`/api/notebook/protocol-block?path=${encodeURIComponent(s.value)}`)).html;
 }
 
 // ------------------------------------------------------------------ running a protocol at the bench
@@ -937,7 +1047,7 @@ setTimeout(() => {
 
 async function nbRun(el) {
   const path = NB.run, key = nbRunKey(path);
-  const b = await api(`/api/notebook/protocol-block?path=${encodeURIComponent(path)}`);
+  const b = await nbGet(`/api/notebook/protocol-block?path=${encodeURIComponent(path)}`);
   const snap = document.createElement("div"); snap.innerHTML = b.html;
   let d = nbRunDraft(path);
   if (!d) d = { started: new Date().toISOString(), version: b.version, sheet: nbRunPrepare(snap.querySelector(".nb-snap")?.innerHTML || ""), notes: "",
@@ -1067,7 +1177,7 @@ async function nbRun(el) {
 // Intent: entries listed elsewhere (the Home page) open in the lab book.
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-nbopen]");
-  if (b && nbLeaveOk()) { NB.entry = b.dataset.nbopen; NB.edit = false; NB.run = null; NB.kind = ""; NB.q = ""; NB.folder = NB.entry.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); }
+  if (b && nbLeaveOk()) { NB.book = b.dataset.nbbook || ""; NB.entry = b.dataset.nbopen; NB.edit = false; NB.run = null; NB.kind = ""; NB.q = ""; NB.folder = NB.entry.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); }
 });
 
 window.Everyome.notebook = { md: nbMd, copyForBenchling, copy: nbCopy, addRun: nbAddRun };

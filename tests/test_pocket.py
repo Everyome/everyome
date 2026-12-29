@@ -282,3 +282,24 @@ def test_firewall_check(monkeypatch, nb):
     assert not pocket.firewall_blocks()
     outs["--getglobalstate"] = "Firewall is disabled. (State = 0)"
     assert not pocket.firewall_blocks()
+
+
+def test_shared_lab_books_reach_the_phone_view_only(phone, nb, tmp_path):
+    h = _pair(phone)
+    (tmp_path / "drive").mkdir()
+    notebook.add_shared("Gibson Lab", str(tmp_path / "drive" / "Everyome"))
+    with notebook.using("gibson-lab"):
+        p = notebook.create("Protocols", "Miniprep", "1. Spin", kind="protocol")
+    man = phone.get("/api/sync/manifest", headers=h).json()
+    assert man["docs"] == [] and [s["name"] for s in man["shared"]] == ["Gibson Lab"]
+    doc = next(d for d in man["shared"][0]["docs"] if d["path"] == p["path"])
+    got = phone.get(f"/api/sync/doc?id={doc['id']}&book=gibson-lab", headers=h).json()
+    assert got["hash"] == doc["hash"] and "Spin" in got["html"]
+    # Intent: writes from a phone only ever go to its own lab book, even when they name a shared file's id.
+    phone.post("/api/sync/doc", headers=h, json={"id": doc["id"], "path": "Lab/2026-12-29_miniprep.html", "meta": {"title": "Miniprep"}, "html": "<p>mine</p>"})
+    with notebook.using("gibson-lab"):
+        assert "Spin" in notebook.read(p["path"])["html"]
+    assert notebook.read("Lab/2026-12-29_miniprep.html")["html"] == "<p>mine</p>"
+    # A lab drive that isn't connected is listed as such, so the phone keeps the copy it has.
+    (tmp_path / "drive" / "Everyome").rename(tmp_path / "drive" / "away")
+    assert phone.get("/api/sync/manifest", headers=h).json()["shared"] == [{"book": "gibson-lab", "name": "Gibson Lab", "unreachable": True}]

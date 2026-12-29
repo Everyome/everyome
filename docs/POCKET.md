@@ -93,12 +93,21 @@ Safari keeps the storage of Home Screen apps; Everyome also asks the browser to 
 
 On the computer, keep the lab book folder in a backed-up or synced place (Settings → Lab book folder).
 
+## Shared lab books on the phone
+
+Shared lab books set up on the computer (a lab drive; see [NOTEBOOK.md](NOTEBOOK.md)) come to the phone as a
+**view-only copy**, refreshed whenever the computer can reach the drive during a sync. On the phone you can read and
+search them, with the date of the copy shown, but not change them. **Copy to…** (or, on a protocol, **Copy to my lab
+book to run it**) puts a copy in the phone's own lab book, which syncs back to the computer as usual. Only their text
+comes to the phone; attachments stay on the lab drive. If the drive isn't connected at sync time, the phone keeps the
+copy it has.
+
 ## For developers
 
 | Piece | What it does |
 |---|---|
 | `core/pocket.py` | The catalogue the phone keeps. The HTTPS server on port 8778 (`make_app`): only the web app, `/api/pocket/catalogue`, playground scripts and the token-protected `/api/sync/*`. The setup page on port 8779. Certificates made with `openssl`. Pairing codes and device tokens. |
-| `core/notebook.py` | The sync functions: `sync_manifest`, `sync_get`, `sync_put` (matched by id; moves follow; conflicts keep the computer's version in `.history`), `sync_file_put`, `sync_file`, `sync_folder`. |
+| `core/notebook.py` | The sync functions: `sync_manifest`, `sync_get`, `sync_put` (matched by id; moves follow; conflicts keep the computer's version in `.history`), `sync_file_put`, `sync_file`, `sync_folder`; `sync_shared` lists the shared lab books (or `unreachable`) for the manifest's `shared`, read with `GET /api/sync/doc?book=`; no sync route writes to a shared lab book. |
 | `static/pocket.js` | Loaded before `app.js`. Answers the app's `/api/...` calls from IndexedDB using the same rules as `notebook.py`, and runs the sync client and the phone's Sync page. |
 | `static/pocket.html`, `pocket-sw.js`, `pocket.webmanifest` | The page, its service worker (the app's files, kept on the phone and refreshed in the background) and its manifest. |
 | `/pocket` on the main app | Opens it on the computer for a look. Its storage is that browser's, and it can't sync. |

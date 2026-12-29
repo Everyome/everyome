@@ -515,3 +515,91 @@ def test_pocket_pairing_link_on_an_iphone(app, browser):
     page.wait_for_selector("#toast:has-text('computer itself')")
     assert "pair=" not in page.url and errors == []
     ctx.close()
+
+
+def test_shared_lab_book_switching_the_run_rule_and_copy_to(page, tmp_path):
+    """A shared lab book on a (pretend) lab drive: it appears in the sidebar, has your own folder, its protocols are run
+    from a copy in your own lab book, and Copy to… sends a file back to the lab drive, with no page errors."""
+    H = {"x-everyome": "notebook"}
+    (tmp_path / "drive").mkdir()
+    r = page.request.post("/api/notebook/books/add", data={"name": "Test Lab", "path": str(tmp_path / "drive" / "Everyome")}, headers=H)
+    assert r.ok, r.text()
+    try:
+        r = page.request.post("/api/notebook/entry?book=test-lab", headers=H, data={
+            "folder": "Protocols", "title": "Shared miniprep", "type": "protocol", "html": "<ol><li>Spin 5 min</li><li>Add buffer</li></ol>"})
+        assert r.ok, r.text()
+        area(page, "Lab book")
+        page.locator("#side [data-book='test-lab']").click()
+        page.wait_for_function("() => document.querySelector('#page .kicker .label')?.textContent.includes('Test Lab')")
+        assert page.locator("#side button", has_text="My folder").count() == 1
+        page.locator("[data-entry]", has_text="Shared miniprep").click()
+        # Run from a shared lab book: no Run button, only a copy to your own lab book.
+        page.wait_for_selector("#nbrunmine")
+        assert page.locator("#nbrun").count() == 0
+        page.locator("#nbrunmine").click()
+        page.wait_for_selector("#nbcfolder option[value=':new']", state="attached")
+        page.locator("#nbcfolder").select_option(":new")
+        page.locator("#nbcnew").fill(f"Methods {uuid.uuid4().hex[:6]}")
+        page.locator(".modal [data-v='1']").click()
+        page.wait_for_selector("#runsheet li.nb-step")
+        assert page.locator("#side [data-book=''][aria-current=page]").count() == 1
+        page.locator("#runleave").click()
+        # The copy remembers where it came from; Copy to… sends it back to your folder on the lab drive.
+        page.wait_for_selector("#nbcopyto")
+        assert "Copied" in page.locator("#page").inner_text() and "Test Lab" in page.locator("#page").inner_text()
+        page.locator("#nbcopyto").click()
+        page.wait_for_selector("#nbcbook")
+        page.locator("#nbcbook").select_option("test-lab")
+        page.wait_for_function("() => [...document.querySelectorAll('#nbcfolder option')].some(o => o.value.startsWith('People/'))")
+        page.locator(".modal [data-v='1']").click()
+        page.wait_for_function("() => document.querySelector('.kicker .label')?.textContent.includes('Test Lab')")
+        assert page.locator("#nbedit").count() == 1  # your own folder there is yours to change
+        assert list((tmp_path / "drive" / "Everyome" / "People").glob("*/*_shared-miniprep.html"))
+    finally:
+        page.request.post("/api/notebook/books/remove", data={"id": "test-lab"}, headers=H)
+    assert page.errors == []
+
+
+def test_pocket_shows_a_shared_lab_book_view_only(app, browser):
+    """On a phone, a shared lab book (as the last sync left it) can be read and copied into the phone's own lab book,
+    where its protocol can be run, but not changed, with no page errors."""
+    ctx = browser.new_context(base_url=app, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(f"page error: {e}"))
+    page.on("console", lambda m: page.errors.append(f"console: {m.text}") if m.type == "error" else None)
+    page.goto("/pocket")
+    page.wait_for_selector("#page h1")
+    # Intent: what a sync leaves on the phone (core/pocket.py can't be reached from this test): one shared protocol.
+    page.evaluate("""async () => new Promise((ok, bad) => {
+      const r = indexedDB.open("everyome-pocket", 3);
+      r.onsuccess = () => {
+        const t = r.result.transaction(["shared", "kv"], "readwrite");
+        t.objectStore("shared").put({ key: "lab/p1", book: "lab", id: "p1", path: "Protocols/2026-12-01_gel.html", base: "h", files: [],
+          html: "<ol><li>Pour the gel</li><li>Run at 100 V</li></ol>",
+          meta: { id: "p1", type: "protocol", title: "Agarose gel", author: "colleague", version: 3, tags: [] } });
+        t.objectStore("kv").put({ k: "sharedBooks", v: [{ id: "lab", name: "Test Lab", synced: "2026-12-29 09:00", folders: ["Protocols"] }] });
+        t.oncomplete = () => { r.result.close(); ok(); }; t.onerror = () => bad(t.error);
+      };
+      r.onerror = () => bad(r.error);
+    })""")
+    page.reload()
+    page.wait_for_selector("#page h1")
+    area(page, "Lab book")
+    page.evaluate("() => nbSwitch('lab')")
+    page.wait_for_function("() => document.querySelector('#page .kicker .label')?.textContent.includes('Test Lab')")
+    assert "view-only copy" in page.locator("#page").inner_text() and page.locator("#nbproj").count() == 0
+    page.locator("[data-entry]", has_text="Agarose gel").click()
+    page.wait_for_selector("#nbrunmine")
+    assert page.locator("#nbedit, #nbdel, #nbmove, #nbrun").count() == 0 and "View only" in page.locator("#page").inner_text()
+    page.locator("#nbrunmine").click()
+    page.wait_for_selector("#nbcfolder option[value=':new']", state="attached")
+    page.locator("#nbcfolder").select_option(":new")
+    page.locator("#nbcnew").fill("From the lab")
+    page.locator(".modal [data-v='1']").click()
+    page.wait_for_selector("#runsheet li.nb-step")
+    page.locator("#runleave").click()
+    page.wait_for_selector("#nbedit")  # the copy in the phone's own lab book can be changed
+    assert "Copied" in page.locator("#page").inner_text() and "Test Lab" in page.locator("#page").inner_text()
+    assert page.errors == []
+    ctx.close()
