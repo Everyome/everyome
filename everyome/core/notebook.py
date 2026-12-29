@@ -9,8 +9,8 @@ Files first, so the notebook stays readable (and backed up) without Everyome; ea
       2026-12-15_sex-candidate-pcr.html    an entry or a protocol (details in a JSON block in the file's head)
       2026-12-15_sex-candidate-pcr_files/  its attachments (gel images, PDFs)
   .history/<id>/<time>.html                every earlier version of every file (nothing is lost)
-  .bin/<key>/                              a deleted entry or protocol (with its attachments and deleted.json) until
-                                           it is restored or deleted for good
+  .bin/<key>/                              something deleted (a file and its attachments, or a whole folder), with
+                                           deleted.json, until it is restored or deleted for good
 
 Details: id, type (entry, protocol, log), title, created, modified, author, tags, links (Everyome runs), source
 (everyome, a module, ai:claude-code, ...), version (counts saves; protocols show it), protocols (the protocols an
@@ -391,8 +391,9 @@ def move(rel: str, folder: str) -> dict:
 
 
 # ------------------------------------------------------------------ the Bin
-# Intent: deleting is undoable. A deleted file and its attachments move to <root>/.bin/<key>/ with a note of where they
-# were; its earlier versions stay in .history until it is deleted for good. Daily logs can't be deleted.
+# Intent: deleting is undoable. A deleted file (with its attachments), or a whole folder or project (with everything
+# in it), moves to <root>/.bin/<key>/ with a note of where it was; earlier versions stay in .history until it is
+# deleted for good. Restoring a daily log into a project that has started a new one merges the two, day by day.
 _BIN_NOTE = "deleted.json"
 
 
@@ -413,41 +414,66 @@ def _bin_file(d: Path) -> Path | None:
     return next((f for f in sorted(d.iterdir()) if f.is_file() and ENTRY_RE.match(f.name)), None)
 
 
+def _bin_folder(d: Path) -> Path | None:
+    return next((f for f in sorted(d.iterdir()) if f.is_dir()), None) if _bin_note(d).get("type") == "folder" else None
+
+
 def _bin_dir(key: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{12}", key or "") or not (root() / BIN / key / _BIN_NOTE).is_file():
         raise NotebookError("That isn't in the Bin any more.")
     return root() / BIN / key
 
 
-def delete(rel: str, author: str = "") -> dict:
-    """Move an entry or protocol (and its attachments) to the Bin. Returns what went in."""
-    p = _entry_file(rel)
-    meta, _ = _load(p)
-    if _kind(meta, p) == "log":
-        raise NotebookError("A daily log belongs to its project and can't be deleted.")
+def _new_bin(note: dict) -> Path:
     key = secrets.token_hex(6)
     d = root() / BIN / key
     d.mkdir(parents=True)
-    note = {"key": key, "id": _doc_id(meta, p), "path": _rel(p), "title": str(meta.get("title") or p.stem[11:]),
-            "type": _kind(meta, p), "deleted": _now(), "deleted_by": author or _user()}
+    note = {"key": key, **note, "deleted": _now(), "deleted_by": note.get("deleted_by") or _user()}
     (d / _BIN_NOTE).write_text(json.dumps(note, ensure_ascii=False, indent=1), encoding="utf-8")
+    return d
+
+
+def delete(rel: str, author: str = "") -> dict:
+    """Move an entry, protocol or daily log (and its attachments) to the Bin. Returns what went in."""
+    p = _entry_file(rel)
+    meta, _ = _load(p)
+    d = _new_bin({"id": _doc_id(meta, p), "path": _rel(p), "title": str(meta.get("title") or p.stem[11:]),
+                  "type": _kind(meta, p), "deleted_by": author})
     att = p.with_name(p.stem + "_files")
     p.rename(d / p.name)
     if att.is_dir():
         att.rename(d / att.name)
-    return note
+    return _bin_note(d)
+
+
+def delete_folder(rel: str, author: str = "") -> dict:
+    """Move a folder or a whole project, with everything in it, to the Bin as one item."""
+    src = _inside(rel)
+    if src == root() or not src.is_dir() or src.name.endswith("_files"):
+        raise NotebookError(f"No folder at {rel}.")
+    docs = list(_docs(src, True))
+    ids = [_doc_id(_load(f)[0], f) for f in docs]
+    d = _new_bin({"type": "folder", "path": _rel(src), "title": src.name, "ids": ids, "entries": len(docs),
+                  "project": "/" not in _rel(src), "deleted_by": author})
+    src.rename(d / src.name)
+    return _bin_note(d)
 
 
 def bin_list() -> list[dict]:
     """What is in the Bin, most recently deleted first."""
     out = []
     for d in _bin_dirs():
-        f, note = _bin_file(d), _bin_note(d)
+        note = _bin_note(d)
+        if (folder := _bin_folder(d)) is not None:
+            out.append({**note, "key": d.name, "date": str(note.get("deleted", ""))[:10], "files": 0,
+                        "preview": f"{note.get('entries', 0)} file{'' if note.get('entries') == 1 else 's'} inside"})
+            continue
+        f = _bin_file(d)
         if f is None:
             continue
         meta, body = _load(f)
-        out.append({**note, "key": d.name, "date": f.name[:10], "files": len(_files_of(f)),
-                    "preview": re.sub(r"\s+", " ", richtext.to_text(body))[:160].strip()})
+        out.append({**note, "key": d.name, "date": f.name[:10] if f.stem != "daily-log" else str(note.get("deleted", ""))[:10],
+                    "files": len(_files_of(f)), "preview": re.sub(r"\s+", " ", richtext.to_text(body))[:160].strip()})
     return sorted(out, key=lambda e: e.get("deleted", ""), reverse=True)
 
 
@@ -460,45 +486,135 @@ def _free_name(d: Path, name: str) -> str:
     return f"{stem}-{n}{suf}"
 
 
-def restore(key: str) -> dict:
-    """Put a file from the Bin back where it was (its folder is made again if it has gone; a name now taken gets -2)."""
-    b = _bin_dir(key)
-    f, note = _bin_file(b), _bin_note(b)
-    if f is None:
-        raise NotebookError("That isn't in the Bin any more.")
-    folder = str(note.get("path") or "").rpartition("/")[0]
-    try:
-        d = _folder_ok(folder)
-    except NotebookError:
-        d = _folder_ok("Restored")  # Intent: a path that no longer makes sense still comes back somewhere visible.
+_DAY_RE = re.compile(r'(<section\b[^>]*data-day="(\d{4}-\d{2}-\d{2})"[^>]*>)(.*?)</section>', re.S)
+
+
+def merge_logs(a: str, b: str) -> str:
+    """Two daily logs' HTML as one: each day once, newest first, a day's notes from `a` then from `b`."""
+    days: dict[str, list] = {}
+    rest = []
+    for body in (a, b):
+        for m in _DAY_RE.finditer(body):
+            inner = m.group(3)
+            if m.group(2) in days:
+                inner = re.sub(r"^\s*<h2>.*?</h2>", "", inner, count=1, flags=re.S)
+                days[m.group(2)][1].append(inner)
+            else:
+                days[m.group(2)] = [m.group(1), [inner]]
+        left = _DAY_RE.sub("", body).strip()
+        if left:
+            rest.append(left)
+    out = "".join(f"{days[k][0]}{''.join(days[k][1])}</section>\n" for k in sorted(days, reverse=True))
+    return richtext.sanitize(out + "\n".join(rest))
+
+
+def _put_back(f: Path, d: Path) -> Path:
+    """Move a file (and its attachments) from the Bin into folder d; a daily log joins one already there."""
+    att = f.with_name(f.stem + "_files")
+    if f.name == LOG_NAME and (d / LOG_NAME).exists():
+        cur = d / LOG_NAME
+        meta, body = _load(cur)
+        _keep_version(cur, meta)
+        old_meta, old = _load(f)
+        meta.update(modified=_now(), version=int(meta.get("version") or 0) + 1)
+        _write(cur, meta, merge_logs(body, old))
+        f.unlink()
+        if att.is_dir():
+            # Intent: the old log's attachments join the current log's, renamed if a name is taken; none are dropped.
+            into = cur.with_name(cur.stem + "_files")
+            into.mkdir(exist_ok=True)
+            for x in sorted(att.iterdir()):
+                x.rename(into / _free_name(into, x.name))
+            att.rmdir()
+        # Intent: the old log's id goes to its history, so its earlier versions aren't lost with it.
+        h_old = root() / HISTORY / str(old_meta.get("id") or "")
+        if old_meta.get("id") and h_old.is_dir() and h_old != root() / HISTORY / str(meta.get("id")):
+            (root() / HISTORY / str(meta.get("id"))).mkdir(parents=True, exist_ok=True)
+            for x in h_old.iterdir():
+                x.rename(root() / HISTORY / str(meta.get("id")) / x.name)
+            h_old.rmdir()
+        return cur
     name = _free_name(d, f.name)
     q = d / name
     if name != f.name:
         # Intent: the entry's links to its own attachments follow its new name, as in sync_put.
         meta, body = _load(f)
-        body = body.replace(f"{f.stem}_files/", f"{q.stem}_files/")
-        _write(f, meta, body)
+        _write(f, meta, body.replace(f"{f.stem}_files/", f"{q.stem}_files/"))
     f.rename(q)
-    att = b / (f.stem + "_files")
     if att.is_dir():
         att.rename(q.with_name(q.stem + "_files"))
+    return q
+
+
+def _merge_dir(src: Path, dst: Path):
+    dst.mkdir(parents=True, exist_ok=True)
+    for c in sorted(src.iterdir()):
+        if c.is_file() and ENTRY_RE.match(c.name):
+            _put_back(c, dst)
+    for c in sorted(src.iterdir()):
+        if c.is_dir() and not c.name.endswith("_files"):
+            if (dst / c.name).exists():
+                _merge_dir(c, dst / c.name)
+            else:
+                c.rename(dst / c.name)
+        elif c.exists():
+            # Intent: anything else (attachments whose entry was handled above, stray files) is kept, never dropped.
+            c.rename(dst / _free_name(dst, c.name))
+    shutil.rmtree(src, ignore_errors=True)
+
+
+def restore(key: str) -> dict:
+    """Put something from the Bin back where it was (its folder is made again if it has gone; a name now taken gets
+    -2; a daily log joins the project's new log). Returns the entry, or {"type": "folder", "path"} for a folder."""
+    b = _bin_dir(key)
+    note = _bin_note(b)
+    if (folder := _bin_folder(b)) is not None:
+        rel = str(note.get("path") or folder.name)
+        try:
+            dst = _inside(rel)
+            assert dst != root() and all(clean_part(x) == x for x in dst.relative_to(root()).parts)
+        except (NotebookError, AssertionError):
+            dst = root() / "Restored" / folder.name
+        if dst.exists():
+            _merge_dir(folder, dst)  # Intent: a folder made again since (on a phone, say) takes the old one's contents.
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            folder.rename(dst)
+        shutil.rmtree(b)
+        return {"type": "folder", "path": _rel(dst)}
+    f = _bin_file(b)
+    if f is None:
+        raise NotebookError("That isn't in the Bin any more.")
+    folder_rel = str(note.get("path") or "").rpartition("/")[0]
+    if f.name == LOG_NAME:
+        folder_rel = folder_rel.split("/")[0]
+    try:
+        d = _folder_ok(folder_rel)
+    except NotebookError:
+        d = _folder_ok("Restored")  # Intent: a path that no longer makes sense still comes back somewhere visible.
+    q = _put_back(f, d)
     shutil.rmtree(b)
     return read(_rel(q))
 
 
 def purge(key: str = "") -> int:
-    """Delete one file in the Bin for good (or, with no key, everything in the Bin), with its earlier versions."""
+    """Delete one thing in the Bin for good (or, with no key, everything in the Bin), with its earlier versions."""
     dirs = [_bin_dir(key)] if key else _bin_dirs()
     for b in dirs:
-        doc = str(_bin_note(b).get("id") or "")
-        if doc and not doc.startswith("path:") and re.fullmatch(r"[A-Za-z0-9_-]+", doc) and _by_id(doc) is None:
-            shutil.rmtree(root() / HISTORY / doc, ignore_errors=True)
+        note = _bin_note(b)
+        for doc in [str(note.get("id") or "")] + [str(x) for x in note.get("ids") or []]:
+            if doc and not doc.startswith("path:") and re.fullmatch(r"[A-Za-z0-9_-]+", doc) and _by_id(doc) is None:
+                shutil.rmtree(root() / HISTORY / doc, ignore_errors=True)
         shutil.rmtree(b)
     return len(dirs)
 
 
 def _bin_key_of(doc_id: str) -> str:
-    return next((d.name for d in _bin_dirs() if str(_bin_note(d).get("id") or "") == doc_id), "")
+    for d in _bin_dirs():
+        n = _bin_note(d)
+        if str(n.get("id") or "") == doc_id or doc_id in [str(x) for x in n.get("ids") or []]:
+            return d.name
+    return ""
 
 
 def search(query: str, folder: str = "", limit: int = 50) -> list[dict]:
@@ -708,8 +824,10 @@ def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", a
         raise NotebookError("Unknown kind of file.")
     p, conflict = _by_id(doc_id), False
     if p is None and not doc_id.startswith("path:") and (key := _bin_key_of(doc_id)):
-        # Intent: a file deleted here but changed (or restored) on a phone comes back rather than being lost.
-        p = _entry_file(restore(key)["path"])
+        # Intent: a file (or the folder holding it) deleted here but changed or restored on a phone comes back
+        # rather than being lost.
+        restore(key)
+        p = _by_id(doc_id)
     if p is None and (d / name).exists():
         q = d / name
         if kind == "log":
@@ -723,8 +841,11 @@ def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", a
             html = (html or "").replace(f"{stem}_files/", f"{stem}-{n}_files/")
     if p is not None:
         conflict = not base or _hash(p) != base
-        meta, _ = _load(p)
+        meta, here = _load(p)
         _keep_version(p, meta)
+        if kind == "log" and str(meta.get("id") or "") != doc_id:
+            # Intent: a log restored on a phone into a project that has a log here: both are kept, day by day.
+            html, conflict = merge_logs(here, richtext.sanitize(html or "")), False
         if p.parent != d and kind != "log":
             target = d / p.name
             if target.exists():
@@ -762,9 +883,15 @@ def sync_delete(doc_id: str, author: str = "") -> dict:
     p = _by_id(doc_id)
     if p is None:
         return {"deleted": False}
-    if p.stem == "daily-log":
-        raise NotebookError("A daily log belongs to its project and can't be deleted.")
     return {"deleted": True, **delete(_rel(p), author)}
+
+
+def sync_delete_folder(path: str, author: str = "") -> dict:
+    """A phone deleted a folder or project: it goes to the Bin here too, with everything in it."""
+    d = _inside((path or "").strip("/"))
+    if d == root() or not d.is_dir():
+        return {"deleted": False}
+    return {"deleted": True, **delete_folder(_rel(d), author)}
 
 
 def sync_file_put(doc_id: str, name: str, data: bytes) -> dict:

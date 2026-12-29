@@ -194,44 +194,103 @@ window.EveryomePocket = (() => {
     d.path = to; d.dirty = true; await saveDoc(d);
     return read(to);
   }
-  // ---- the Bin (as core/notebook.py): deleting is undoable until the Bin is emptied; daily logs can't be deleted.
+  // ---- the Bin (as core/notebook.py): deleting is undoable until the Bin is emptied. A bin item holds the files it
+  // took (one, or everything in a deleted folder) and the folders, so Restore puts it all back.
+  const binDocs = b => b.docs || (b.doc ? [b.doc] : []);
+  const dropLogNotes = async project => { for (const o of await all("outbox")) if (o.kind === "log" && o.project === project) await del("outbox", o.n); };
   async function remove({ path }) {
-    const d = byPath(path);
-    if (kindOf(d) === "log") fail("A daily log belongs to its project and can't be deleted.");
-    const key = rid();
-    await put("bin", { key, doc: d, note: { key, id: d.id, path: d.path, title: String(d.meta.title || stem(d.path).slice(11)), type: kindOf(d),
+    const d = byPath(path), key = rid();
+    await put("bin", { key, docs: [d], folders: [], note: { key, id: d.id, path: d.path, title: String(d.meta.title || stem(d.path).slice(11)), type: kindOf(d),
       deleted: now(), deleted_by: await who() } });
     L.docs.delete(d.id); await del("docs", d.id);
+    // Intent: notes added to a deleted log but not sent yet would make it again on the computer; they go with it.
+    if (kindOf(d) === "log") await dropLogNotes(d.path.split("/")[0]);
     // Intent: only a file the computer has needs telling; one made here and never sent just goes.
     if (d.base) await put("gone", { id: d.id });
     changed();
     return { key, path: d.path };
   }
-  async function binList() {
-    return (await all("bin")).map(b => ({ ...b.note, key: b.key, date: fname(b.note.path).slice(0, 10), files: (b.doc.files || []).length,
-      preview: text(b.doc.html).slice(0, 160) })).sort((a, b) => String(b.deleted).localeCompare(String(a.deleted)));
+  async function removeFolder({ path }) {
+    path = folderOk(path);
+    const inside = p => p === path || p.startsWith(path + "/");
+    const docs = [...L.docs.values()].filter(d => d.path.startsWith(path + "/"));
+    const recs = (await all("folders")).filter(f => inside(f.path));
+    if (!docs.length && !recs.length && !L.folders.has(path)) fail(`No folder at ${path}.`);
+    const key = rid();
+    await put("bin", { key, docs, folders: recs.map(f => f.path), note: { key, type: "folder", path, title: fname(path), ids: docs.map(d => d.id),
+      entries: docs.length, project: !path.includes("/"), deleted: now(), deleted_by: await who() } });
+    for (const d of docs) { L.docs.delete(d.id); await del("docs", d.id); await del("gone", d.id); }
+    for (const p of [...L.folders].filter(inside)) { L.folders.delete(p); await del("folders", p); }
+    if (!path.includes("/")) await dropLogNotes(path);
+    // Intent: the computer bins its copy of the folder too, if it knows it (a file or a folder was synced).
+    if (docs.some(d => d.base) || recs.some(f => !f.dirty)) await put("gone", { id: `folder:${path}`, folder: path });
+    changed();
+    return { key, path };
   }
-  async function restore({ key }) {
-    const b = await get("bin", key) || fail("That isn't in the Bin any more.");
-    const d = b.doc, dir = parent(d.path), st = stem(d.path);
-    if (L.docs.has(d.id)) fail("That file is already back in the lab book.");
+  async function binList() {
+    return (await all("bin")).map(b => {
+      const docs = binDocs(b), one = docs[0];
+      return b.note.type === "folder"
+        ? { ...b.note, key: b.key, date: String(b.note.deleted).slice(0, 10), files: 0, preview: `${docs.length} file${docs.length === 1 ? "" : "s"} inside` }
+        : { ...b.note, key: b.key, date: b.note.type === "log" ? String(b.note.deleted).slice(0, 10) : fname(b.note.path).slice(0, 10),
+            files: (one?.files || []).length, preview: one ? text(one.html).slice(0, 160) : "" };
+    }).sort((a, b) => String(b.deleted).localeCompare(String(a.deleted)));
+  }
+  // Two daily logs' HTML as one (as notebook.merge_logs): each day once, newest first, a day's notes from a then b.
+  function mergeLogs(a, b) {
+    const days = new Map(), rest = [];
+    for (const html of [a, b]) {
+      const root = parse(html);
+      root.querySelectorAll("section.nb-day[data-day]").forEach(s => {
+        const k = s.dataset.day;
+        if (days.has(k)) { s.querySelector("h2")?.remove(); days.get(k).insertAdjacentHTML("beforeend", s.innerHTML); }
+        else days.set(k, s);
+        s.remove();
+      });
+      if (root.innerHTML.trim()) rest.push(root.innerHTML.trim());
+    }
+    return [...days.keys()].sort().reverse().map(k => days.get(k).outerHTML).join("\n") + rest.join("\n");
+  }
+  async function putBack(d) {
+    const dir = parent(d.path), st = stem(d.path);
+    if (dir && !L.folders.has(dir)) { L.folders.add(dir); await put("folders", { path: dir, dirty: true }); }
+    const here = [...L.docs.values()].find(x => x.path === d.path);
+    if (here && kindOf(d) === "log") {
+      // Intent: a project that started a new log since keeps it, with the old log's days joined in.
+      await keepVersion(here);
+      here.html = mergeLogs(here.html, d.html); here.files = [...new Set([...(here.files || []), ...(d.files || [])])];
+      here.meta = { ...here.meta, modified: now(), version: (+here.meta.version || 1) + 1 }; here.dirty = true;
+      await saveDoc(here); return here.path;
+    }
     let path = d.path, n = 1;
     while ([...L.docs.values()].some(x => x.path === path)) path = `${dir}/${st}-${++n}.html`;
     if (path !== d.path) d.html = d.html.split(`${st}_files/`).join(`${stem(path)}_files/`);
-    if (dir && !L.folders.has(dir)) { L.folders.add(dir); await put("folders", { path: dir, dirty: true }); }
     // Intent: sent again as a change, so the computer takes it out of its Bin (or makes it, if it was emptied there).
     d.path = path; d.dirty = true;
-    await del("gone", d.id); await del("bin", key); await saveDoc(d);
-    return read(path);
+    await del("gone", d.id); await saveDoc(d);
+    return path;
+  }
+  async function restore({ key }) {
+    const b = await get("bin", key) || fail("That isn't in the Bin any more.");
+    const docs = binDocs(b);
+    if (docs.some(d => L.docs.has(d.id))) fail("That is already back in the lab book.");
+    for (const p of b.folders || []) if (!L.folders.has(p)) { L.folders.add(p); await put("folders", { path: p, dirty: true }); }
+    const paths = [];
+    for (const d of docs) paths.push(await putBack(d));
+    if (b.note.type === "folder") { await del("gone", `folder:${b.note.path}`); if (!L.folders.has(b.note.path)) { L.folders.add(b.note.path); await put("folders", { path: b.note.path, dirty: true }); } }
+    await del("bin", key); changed();
+    return b.note.type === "folder" ? { type: "folder", path: b.note.path } : read(paths[0]);
   }
   async function purge({ key, all: everything }) {
     const keys = key ? [key] : everything === true ? (await all("bin")).map(b => b.key) : fail("Say which file to delete for good, or ask to empty the Bin.");
     for (const k of keys) {
       const b = await get("bin", k); if (!b) continue;
       await del("bin", k);
-      if (L.docs.has(b.doc.id)) continue;
-      for (const h of await req((await store("hist")).index("doc").getAll(b.doc.id))) await del("hist", h.key);
-      for (const f of (await all("files")).filter(f => f.doc === b.doc.id)) await del("files", f.key);
+      for (const d of binDocs(b)) {
+        if (L.docs.has(d.id)) continue;
+        for (const h of await req((await store("hist")).index("doc").getAll(d.id))) await del("hist", h.key);
+        for (const f of (await all("files")).filter(f => f.doc === d.id)) await del("files", f.key);
+      }
     }
     notify();
     return { deleted: keys.length, items: await binList() };
@@ -365,6 +424,7 @@ window.EveryomePocket = (() => {
       case route === "POST /api/notebook/entry/move": return move(b);
       case route === "GET /api/notebook/history": return { versions: await history(q("path")) };
       case route === "POST /api/notebook/entry/delete": return remove(b);
+      case route === "POST /api/notebook/folder/delete": return removeFolder(b);
       case route === "GET /api/notebook/bin": return { items: await binList() };
       case route === "POST /api/notebook/bin/restore": return restore(b);
       case route === "POST /api/notebook/bin/purge": return purge(b);
@@ -421,7 +481,10 @@ window.EveryomePocket = (() => {
       for (const f of (await all("folders")).filter(f => f.dirty)) { await call("/api/sync/folder", { method: "POST", body: { path: f.path } }); await put("folders", { path: f.path, dirty: false }); }
       for (const o of await all("outbox")) { await call("/api/sync/log", { method: "POST", body: o }); await del("outbox", o.n); }
       // Intent: files deleted here go to the computer's Bin before anything is pulled, so they don't come back.
-      for (const g of await all("gone")) { await call("/api/sync/delete", { method: "POST", body: { id: g.id } }); await del("gone", g.id); }
+      for (const g of await all("gone")) {
+        await call(g.folder ? "/api/sync/delete-folder" : "/api/sync/delete", { method: "POST", body: g.folder ? { path: g.folder } : { id: g.id } });
+        await del("gone", g.id);
+      }
       for (const d of [...L.docs.values()].filter(x => x.dirty)) {
         const r = await call("/api/sync/doc", { method: "POST", body: { id: d.id, path: d.path, meta: d.meta, html: d.html, base: d.base || "" } });
         if (r.conflict && d.base) notes.push(`${d.meta.title} was changed on the computer too. This version is the one kept; the computer's is under Earlier versions there.`);
@@ -447,6 +510,10 @@ window.EveryomePocket = (() => {
       const synced = new Set([...L.docs.values()].filter(d => d.base).map(d => d.path));
       for (const d of [...L.docs.values()])
         if (!d.dirty && (d.base ? !there.has(d.id) : synced.has(d.path))) { L.docs.delete(d.id); await del("docs", d.id); pulled++; }
+      // Intent: folders deleted on the computer go here too, once nothing in them is waiting to be sent.
+      const kept = new Set(man.folders);
+      for (const f of await all("folders"))
+        if (!f.dirty && !kept.has(f.path) && ![...L.docs.values()].some(d => d.path.startsWith(f.path + "/"))) { L.folders.delete(f.path); await del("folders", f.path); pulled++; }
       // Attachments: copied here up to 25 MB each; bigger ones stay on the computer.
       for (const x of man.docs) for (const f of x.files) {
         if (f.size > 25 * 1024 * 1024 || await get("files", `${x.id}/${f.name}`)) continue;

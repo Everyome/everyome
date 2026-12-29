@@ -910,6 +910,12 @@ def notebook_delete(request: Request, b: dict = Body(...)):
     return _nb(notebook.delete, str(b.get("path", "")))
 
 
+@app.post("/api/notebook/folder/delete")
+def notebook_delete_folder(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return _nb(notebook.delete_folder, str(b.get("path", "")))
+
+
 # Intent: deleted files wait in the Bin (core/notebook.py) until they are restored or deleted for good.
 @app.get("/api/notebook/bin")
 def notebook_bin():

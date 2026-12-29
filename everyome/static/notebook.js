@@ -208,7 +208,7 @@ VIEWS.notebook = async el => {
   const lede = NB.q ? `${list.length} match${list.length === 1 ? "es" : ""}.` : NB.kind ? "Reusable methods. An entry that uses one links to it and keeps a copy of the version used."
     : NB.folder ? "" : `Everything, newest first. Kept as files in <code>${esc(NB.root)}</code>.`;
   el.innerHTML = head("✎", "Lab book", NB.q ? `Search: ${NB.q}` : crumbs, lede) +
-    `<div class="row" style="margin-bottom:14px">${project ? `<button class="btn primary" data-new="entry">New entry</button><button class="btn" data-new="protocol">New protocol</button><button class="btn" id="nbsub">New folder here</button>` : ""}
+    `<div class="row" style="margin-bottom:14px">${project ? `<button class="btn primary" data-new="entry">New entry</button><button class="btn" data-new="protocol">New protocol</button><button class="btn" id="nbsub">New folder here</button><button class="btn danger" id="nbdelf">${NB.folder.includes("/") ? "Delete folder" : "Delete project"}</button>` : ""}
       ${!NB.folder && !NB.q && !NB.kind ? `<button class="btn primary" id="nbproj">New project</button>` : ""}</div>` +
     (project ? `<div class="nblog card"><div><span class="nbkind log">Daily log</span> <b>${esc(project)}</b>
         <span class="small muted">${log ? ` · last added ${esc(log.modified)}` : " · one running log for the project; each day gets its own section at the top."}</span></div>
@@ -229,6 +229,7 @@ VIEWS.notebook = async el => {
   };
   if ($("#nblogadd", el)) $("#nblogadd", el).onclick = () => { NB.entry = ""; NB.logNote = true; NB.edit = true; NB.dirty = false; go("notebook"); };
   if ($("#nbsub", el)) $("#nbsub", el).onclick = e => guarded(e.currentTarget, () => nbMakeFolder(NB.folder));
+  if ($("#nbdelf", el)) $("#nbdelf", el).onclick = e => guarded(e.currentTarget, () => nbDeleteFolder(NB.folder, find(t.tree, NB.folder)));
   if ($("#nbproj", el)) $("#nbproj", el).onclick = e => guarded(e.currentTarget, () => nbMakeFolder(""));
 };
 
@@ -264,7 +265,7 @@ async function nbEntry(el) {
         : `<button class="btn primary" id="nbedit">Edit</button>`}
       ${e.type === "protocol" ? `<button class="btn" id="nbuse">Use in a new entry</button>` : ""}
       <button class="btn" id="nbhist">Earlier versions</button>${e.type === "log" ? "" : `<button class="btn" id="nbmove">Move</button>`}<button class="btn" id="nbprint">Print or save as PDF</button><button class="btn" id="nbcopy">Copy for Benchling</button>
-      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}${e.type === "log" ? "" : `<button class="btn danger" id="nbdel">Delete</button>`}</div>
+      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}<button class="btn danger" id="nbdel">${e.type === "log" ? "Delete log" : "Delete"}</button></div>
     <div class="nbsheet" id="nbsheet"></div>
     <p class="nbprintonly small">Printed ${esc(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} from the Everyome lab book · ${esc(e.path)}${e.type === "protocol" ? ` · protocol version ${e.version}` : ""}</p>
     ${e.type === "protocol" ? `<h2 class="nbnoprint">Used in</h2>${e.used_in.length ? `<ul class="nbnoprint">${e.used_in.map(u => `<li><button class="linkish" data-entry="${esc(u.path)}">${esc(u.date)} · ${esc(u.title)}</button> <span class="small muted">used version ${esc(u.protocol_version)}${u.protocol_version !== e.version ? " (an earlier one)" : ""}</span></li>`).join("")}</ul>` : `<p class="small muted nbnoprint">No entry has used this protocol yet.</p>`}` : ""}
@@ -310,9 +311,10 @@ async function nbEntry(el) {
 function nbDeleteButton(el, e, folder) {
   const b = $("#nbdel", el); if (!b) return;
   b.onclick = ev => guarded(ev.currentTarget, async () => {
-    const what = e.type === "protocol" ? "protocol" : "entry";
+    const what = e.type === "protocol" ? "protocol" : e.type === "log" ? "daily log" : "entry";
     const used = e.type === "protocol" && e.used_in.length ? `<p class="small">${e.used_in.length} entr${e.used_in.length === 1 ? "y keeps its" : "ies keep their"} own copy of the version used, so they don't change.</p>` : "";
-    const ok = await modal(`Delete this ${what}?`, `<p><b>${esc(e.title)}</b>${e.attachments.length ? ` and its ${e.attachments.length} attachment${e.attachments.length === 1 ? "" : "s"}` : ""} will move to the Bin. You can restore ${e.attachments.length ? "them" : "it"} from the Bin in the lab book's sidebar.</p>${used}`,
+    const whole = e.type === "log" ? `<p class="small">That's every day in it. New notes added to today start a new log; restoring this one joins the two, day by day.</p>` : "";
+    const ok = await modal(`Delete this ${what}?`, `<p><b>${esc(e.title)}</b>${e.attachments.length ? ` and its ${e.attachments.length} attachment${e.attachments.length === 1 ? "" : "s"}` : ""} will move to the Bin. You can restore ${e.attachments.length ? "them" : "it"} from the Bin in the lab book's sidebar.</p>${whole}${used}`,
       [{ text: "Cancel", value: false }, { text: "Move to Bin", value: true, primary: true }]);
     if (!ok) return;
     await nbPost("/api/notebook/entry/delete", { path: e.path });
@@ -320,27 +322,40 @@ function nbDeleteButton(el, e, folder) {
   });
 }
 
+// Intent: a whole folder or project goes to the Bin as one item, so Restore brings everything back together.
+async function nbDeleteFolder(path, node) {
+  const count = n => n ? n.entries + n.children.reduce((a, c) => a + count(c), 0) : 0, subs = n => n ? n.children.length + n.children.reduce((a, c) => a + subs(c), 0) : 0;
+  const n = count(node), f = subs(node), what = path.includes("/") ? "folder" : "project", name = path.split("/").pop();
+  const inside = [n ? `${n} file${n === 1 ? "" : "s"} (entries, protocols${what === "project" ? " and the daily log" : ""})` : "", f ? `${f} folder${f === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ");
+  const ok = await modal(`Delete this ${what}?`, `<p><b>${esc(name)}</b>${inside ? `, with ${inside} inside,` : ""} will move to the Bin. You can restore it from the Bin in the lab book's sidebar, with everything in it.</p>`,
+    [{ text: "Cancel", value: false }, { text: "Move to Bin", value: true, primary: true }]);
+  if (!ok) return;
+  await nbPost("/api/notebook/folder/delete", { path });
+  NB.folder = path.split("/").slice(0, -1).join("/"); NB.kind = ""; nbReset(); go("notebook"); toast("Moved to the Bin.", true);
+}
+
 // The Bin: deleted entries and protocols, newest first, each with Restore and Delete for good.
 async function nbBin(el) {
   const items = (await api("/api/notebook/bin")).items;
   const where = window.EVERYOME_POCKET ? "Things deleted on this device wait here. Things deleted on your computer are in its Bin."
-    : "Deleted entries and protocols wait here, with their attachments and earlier versions, until you restore them or delete them for good. Things deleted on a paired phone or iPad come here too.";
+    : "Deleted entries, protocols, daily logs, folders and projects wait here, with their attachments and earlier versions, until you restore them or delete them for good. Things deleted on a paired phone or iPad come here too.";
   el.innerHTML = head("✎", "Lab book", "Bin", where) +
     (items.length ? `<div class="row" style="margin-bottom:14px"><button class="btn" id="nbempty">Empty Bin</button></div>
       <div class="nblist">${items.map(x => `<div class="nbitem"><span class="nbdate mono">${esc(x.date)}</span>
-        <span class="nbmain"><b>${x.type !== "entry" ? `<span class="nbkind ${esc(x.type)}">${esc(KIND[x.type] || x.type)}</span> ` : ""}${esc(x.title)}</b>
-        <span class="small muted nbprev">Was in ${esc(String(x.path).split("/").slice(0, -1).join(" › "))} · deleted ${esc(x.deleted)}${x.deleted_by ? ` by ${esc(x.deleted_by)}` : ""}${x.files ? ` · ${x.files} attachment${x.files === 1 ? "" : "s"}` : ""}${x.preview ? ` · ${esc(x.preview)}` : ""}</span></span>
+        <span class="nbmain"><b>${x.type !== "entry" ? `<span class="nbkind ${esc(x.type)}">${esc(x.type === "folder" ? (x.project ? "Project" : "Folder") : KIND[x.type] || x.type)}</span> ` : ""}${esc(x.title)}</b>
+        <span class="small muted nbprev">${x.type === "folder" && x.project ? "A project" : `Was in ${esc(String(x.path).split("/").slice(0, x.type === "log" ? 1 : -1).join(" › "))}`} · deleted ${esc(x.deleted)}${x.deleted_by ? ` by ${esc(x.deleted_by)}` : ""}${x.files ? ` · ${x.files} attachment${x.files === 1 ? "" : "s"}` : ""}${x.preview ? ` · ${esc(x.preview)}` : ""}</span></span>
         <span class="row"><button class="btn small primary" data-restore="${esc(x.key)}">Restore</button><button class="btn small danger" data-purge="${esc(x.key)}">Delete for good</button></span></div>`).join("")}</div>`
       : `<div class="empty">The Bin is empty.</div>`);
   el.onclick = ev => {
     const r = ev.target.closest("[data-restore]"), p = ev.target.closest("[data-purge]");
     if (r) guarded(r, async () => {
       const e = await nbPost("/api/notebook/bin/restore", { key: r.dataset.restore });
-      NB.kind = ""; NB.entry = e.path; NB.folder = e.path.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); toast("Restored.", true);
+      NB.kind = ""; NB.entry = e.type === "folder" ? null : e.path; NB.folder = e.type === "folder" ? e.path : e.path.split("/").slice(0, -1).join("/");
+      nbOpenParents(NB.folder); go("notebook"); toast("Restored.", true);
     });
     if (p) guarded(p, async () => {
       const x = items.find(i => i.key === p.dataset.purge);
-      const ok = await modal("Delete for good?", `<p><b>${esc(x ? x.title : "This file")}</b>, its attachments and its earlier versions will be erased. This can't be undone.</p>`,
+      const ok = await modal("Delete for good?", `<p><b>${esc(x ? x.title : "This file")}</b>${x && x.type === "folder" ? ", everything in it, and their" : ", its attachments and its"} earlier versions will be erased. This can't be undone.</p>`,
         [{ text: "Cancel", value: false }, { text: "Delete for good", value: true, primary: true }]);
       if (!ok) return;
       await nbPost("/api/notebook/bin/purge", { key: p.dataset.purge }); go("notebook"); toast("Deleted for good.", true);

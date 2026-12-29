@@ -130,11 +130,32 @@ def test_deleting_syncs_both_ways(phone, nb):
                    "html": "<p>restored on the iPad</p>", "base": doc["hash"]}).json()
     assert r["path"] == e["path"] and "restored on the iPad" in r["html"] and notebook.bin_list() == []
     assert len(notebook.history(e["path"])) >= 1
-    # Daily logs can't be deleted from the phone either; nor without pairing.
+    # Daily logs can be deleted from the phone too; not without pairing.
     log = notebook.log_add("Fish", "note")
     lid = next(d["id"] for d in phone.get("/api/sync/manifest", headers=h).json()["docs"] if d["path"] == log["path"])
-    assert phone.post("/api/sync/delete", headers=h, json={"id": lid}).status_code == 400
+    assert phone.post("/api/sync/delete", headers=h, json={"id": lid}).json()["type"] == "log"
     assert phone.post("/api/sync/delete", json={"id": doc["id"]}).status_code == 401
+    # A log restored on the phone into a project that has started a new one here: both kept, day by day.
+    notebook.log_add("Fish", "new log here")
+    phone.post("/api/sync/doc", headers=h, json={"id": lid, "path": log["path"], "meta": {"type": "log"}, "html": log["html"]})
+    merged = notebook.read(log["path"])["html"]
+    assert "new log here" in merged and "note" in merged.replace("new log here", "")
+
+
+def test_deleting_a_folder_syncs_both_ways(phone, nb):
+    h = _pair(phone)
+    e = notebook.create("Fish/Gels", "Gel day", "bands")
+    eid = next(d["id"] for d in phone.get("/api/sync/manifest", headers=h).json()["docs"] if d["path"] == e["path"])
+    r = phone.post("/api/sync/delete-folder", headers=h, json={"path": "Fish/Gels"}).json()
+    assert r["deleted"] and r["deleted_by"].endswith("(Lab iPad)") and r["ids"] == [eid]
+    man = phone.get("/api/sync/manifest", headers=h).json()
+    assert "Fish/Gels" not in man["folders"] and man["docs"] == []
+    assert phone.post("/api/sync/delete-folder", headers=h, json={"path": "Fish/Gels"}).json() == {"deleted": False}
+    # Restored on the phone: it sends the folder, then the file; the computer brings the whole folder back.
+    phone.post("/api/sync/folder", headers=h, json={"path": "Fish/Gels"})
+    back = phone.post("/api/sync/doc", headers=h, json={"id": eid, "path": e["path"], "meta": {"title": "Gel day"}, "html": "<p>bands</p>"}).json()
+    assert back["path"] == e["path"] and notebook.bin_list() == []
+    assert phone.post("/api/sync/delete-folder", headers=h, json={"path": "../x"}).status_code == 400
 
 
 def test_new_file_name_taken_gets_a_number(phone, nb):

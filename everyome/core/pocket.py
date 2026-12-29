@@ -369,6 +369,11 @@ def make_app(state) -> FastAPI:
         d = _device(request)
         return _nb(notebook.sync_delete, str(b.get("id", "")), author=f"{notebook._user()} ({d['name']})")
 
+    @app.post("/api/sync/delete-folder")
+    def delete_folder(request: Request, b: dict = Body(...)):
+        d = _device(request)
+        return _nb(notebook.sync_delete_folder, str(b.get("path", "")), author=f"{notebook._user()} ({d['name']})")
+
     @app.post("/api/sync/log")
     def log(request: Request, b: dict = Body(...)):
         d = _device(request)

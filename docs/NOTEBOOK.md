@@ -91,11 +91,14 @@ The folder is `~/Everyome/notebook` unless you choose another under **Settings â
 nothing is lost; open **Earlier versions** to see them. Entries made before the editor existed were Markdown (`.md`);
 they open as they are and become `.html` the first time they are saved.
 
-**Deleting.** **Delete** on an entry or protocol moves it, with its attachments, to the **Bin** at the bottom of the
-lab book's sidebar. From the Bin, **Restore** puts it back where it was (a folder that has gone is made again; if its
-name has been taken meanwhile it gets `-2`). **Delete for good** and **Empty Bin** erase it with its attachments and
-earlier versions, and ask first. A project's daily log can't be deleted. Entries that used a deleted protocol keep
-their own copy of the version they used. AI assistants can't delete anything.
+**Deleting.** **Delete** on an entry or protocol, **Delete log** on a daily log, and **Delete project** or **Delete
+folder** at the top of a project or folder move it, with everything in it, to the **Bin** at the bottom of the lab
+book's sidebar. A folder or project goes as one item. From the Bin, **Restore** puts it back where it was (a folder
+that has gone is made again; if a name has been taken meanwhile the restored file gets `-2`; a folder made again since
+takes the old one's contents). A daily log restored into a project that has started a new log joins it, day by day,
+so no notes are lost. **Delete for good** and **Empty Bin** erase it with its attachments and earlier versions, and
+ask first. Entries that used a deleted protocol keep their own copy of the version they used. AI assistants can't
+delete anything.
 
 ## What can add entries
 

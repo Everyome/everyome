@@ -2,6 +2,7 @@
 the app's routes, and the MCP server for AI assistants."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -205,13 +206,68 @@ def test_bin_delete_restore_and_delete_for_good(nb):
     assert notebook.purge(k) == 1 and not hist.exists() and notebook.bin_list() == []
     notebook.delete(notebook.create("Fish", "One", "x")["path"]); notebook.delete(notebook.create("Fish", "Two", "y")["path"])
     assert notebook.purge() == 2 and notebook.bin_list() == []
-    # Daily logs stay; bad keys are refused.
-    log = notebook.log_add("Fish", "note")["path"]
-    with pytest.raises(notebook.NotebookError, match="daily log"):
-        notebook.delete(log)
+    # Bad keys are refused.
     for bad in ("", "../x", "zzzzzzzzzzzz"):
         with pytest.raises(notebook.NotebookError):
             notebook.restore(bad)
+
+
+def test_daily_log_delete_and_restore_merges_with_a_new_log(nb, monkeypatch):
+    t = lambda d: time.strptime(d + " 10:00", "%Y-%m-%d %H:%M")
+    notebook.log_add("Fish", "old Monday note", when=t("2026-12-21"))
+    notebook.log_add("Fish", "old Tuesday note", when=t("2026-12-22"))
+    old = notebook.read("Fish/daily-log.html")
+    notebook.update(old["path"], html=old["html"])  # an earlier version, kept in its history
+    k = notebook.delete("Fish/daily-log.html")["key"]
+    assert notebook.bin_list()[0]["type"] == "log" and not (nb / "Fish" / "daily-log.html").exists()
+    # A new log is started, with a note on one of the same days.
+    notebook.log_add("Fish", "new Tuesday note", when=t("2026-12-22"))
+    notebook.log_add("Fish", "new Wednesday note", when=t("2026-12-23"))
+    r = notebook.restore(k)
+    days = re.findall(r'data-day="([0-9-]+)"', r["html"])
+    assert r["path"] == "Fish/daily-log.html" and days == ["2026-12-23", "2026-12-22", "2026-12-21"]  # each day once, newest first
+    tue = r["html"].split('data-day="2026-12-22"')[1].split("</section>")[0]
+    assert "new Tuesday note" in tue and "old Tuesday note" in tue and tue.count("<h2>") == 1
+    assert any("old" not in v["html"] for v in notebook.history(r["path"]))  # the new log before the merge is kept
+    assert len(notebook.history(r["path"])) >= 3  # and the old log's own history came with it
+    # With no new log, it simply comes back.
+    k = notebook.delete(r["path"])["key"]
+    assert "old Monday note" in notebook.restore(k)["html"]
+
+
+def test_folders_and_projects_go_to_the_bin_whole(nb):
+    a = notebook.create("Fish/Gels/Week 1", "Gel A", "a", day="2026-12-15")
+    notebook.attach(a["path"], "gel.png", b"img")
+    b = notebook.create("Fish/Gels", "Gel B", "b", day="2026-12-16")
+    keep = notebook.create("Fish", "Elsewhere", "stays")
+    notebook.log_add("Fish", "log note")
+    # A folder: everything in it goes, as one item; the rest of the project stays.
+    n = notebook.delete_folder("Fish/Gels", author="helen")
+    assert n["type"] == "folder" and n["entries"] == 2 and not n["project"] and set(n["ids"]) == {a["id"], b["id"]}
+    assert not (nb / "Fish" / "Gels").exists() and notebook.read(keep["path"])
+    assert [x["path"] for x in notebook.tree()[0]["children"]] == [] and notebook.search("Gel") == []
+    item = notebook.bin_list()[0]
+    assert item["type"] == "folder" and item["title"] == "Gels" and "2 files" in item["preview"]
+    r = notebook.restore(item["key"])
+    assert r == {"type": "folder", "path": "Fish/Gels"} and notebook.read(a["path"])["attachments"] == ["gel.png"]
+    # Restored into a folder made again since (as a phone would): the contents join it; a taken name gets -2.
+    k = notebook.delete_folder("Fish/Gels")["key"]
+    notebook.make_folder("Fish", "Gels")
+    other = notebook.create("Fish/Gels", "Gel B", "a different one", day="2026-12-16")
+    notebook.restore(k)
+    names = sorted(x["title"] for x in notebook.list_entries("Fish/Gels"))
+    assert names == ["Gel B", "Gel B"] and notebook.read(other["path"])["markdown"].strip() == "a different one"
+    assert notebook.read("Fish/Gels/Week 1/2026-12-15_gel-a.html")["attachments"] == ["gel.png"]
+    # A whole project, daily log and all; delete for good takes the histories of everything in it.
+    notebook.update(keep["path"], html="<p>edited</p>")
+    hist = nb / ".history" / keep["id"]
+    assert hist.is_dir()
+    n = notebook.delete_folder("Fish")
+    assert n["project"] and n["entries"] == 5 and notebook.tree() == []
+    assert notebook.purge(n["key"]) == 1 and not hist.exists() and notebook.bin_list() == []
+    for bad in ("", "..", "Nope"):
+        with pytest.raises(notebook.NotebookError):
+            notebook.delete_folder(bad)
 
 
 def test_bin_routes(nb):
@@ -226,6 +282,11 @@ def test_bin_routes(nb):
     assert c.post("/api/notebook/bin/purge", headers=H, json={}).status_code == 400
     assert c.post("/api/notebook/bin/purge", headers=H, json={"all": "yes"}).status_code == 400
     assert c.post("/api/notebook/bin/purge", headers=H, json={"key": key}).json() == {"deleted": 1, "items": []}
+    c.post("/api/notebook/entry", headers=H, json={"folder": "Proj/Sub", "title": "In sub", "html": "<p>x</p>"})
+    assert c.post("/api/notebook/folder/delete", json={"path": "Proj/Sub"}).status_code == 403
+    assert c.post("/api/notebook/folder/delete", headers=H, json={"path": "Proj/Sub"}).json()["entries"] == 1
+    key = c.get("/api/notebook/bin").json()["items"][0]["key"]
+    assert c.post("/api/notebook/bin/restore", headers=H, json={"key": key}).json() == {"type": "folder", "path": "Proj/Sub"}
 
 
 def _mcp(nb, messages):
