@@ -34,14 +34,16 @@ test = ["pytest"]
 # pandas stays below 4.0 until anndata stops using the pandas options 4.0 removes.
 # harmonypy 2 is compiled C++ with no Windows build (and doesn't compile there), so Windows keeps the pure-Python 0.2.
 # pynndescent 0.7 returns sparse arrays, which the last scanpy for Python 3.10 (1.11.x) can't read in its neighbour graph.
+# numba>=0.59: each numba caps numpy, so when a new numpy comes out first (numpy 2.6, Dec 2026) the resolver otherwise
+# falls back to numba 0.53, which can't build on Python 3.10+ and breaks the whole install (seen on Windows).
 singlecell = ["numpy", "pandas<4", "scipy", "scanpy>=1.9", "anndata>=0.9", "harmonypy", "harmonypy<2; sys_platform == 'win32'", "leidenalg", "igraph", "openpyxl", "seaborn", "matplotlib", "pyarrow",
-              "pynndescent<0.7; python_version < '3.11'"]
+              "pynndescent<0.7; python_version < '3.11'", "numba>=0.59"]
 # Intent: what the bulk RNA module's live session needs.
 rna = ["numpy", "pandas<4", "scipy", "matplotlib", "pydeseq2"]
 # Intent: single-cell ATAC and multiome sessions (SnapATAC2 reads fragments; muon joins RNA and ATAC).
 # snapatac2 needs MACS3, which has no Windows build; single-cell ATAC sessions run on the cluster, so a Windows
 # computer can still start them there (its own "This computer" mode can't run them).
-atac = ["everyome[singlecell]", "snapatac2>=2.9; sys_platform != 'win32'", "muon>=0.1.9"]  # oldest that still support Python 3.10
+atac = ["everyome[singlecell]", "snapatac2>=2.9; sys_platform != 'win32'", "muon>=0.1.9", "muon>=0.2.2; python_version >= '3.12'"]  # 0.1.9: oldest for Python 3.10; 0.2.2 needs 3.12
 # Intent: Hi-C sessions read .cool/.mcool contact maps directly with h5py.
 hic = ["numpy", "h5py"]
 # Intent: cell2location for cell types in spots. It runs on the cluster's GPU nodes and brings PyTorch, scvi-tools and
