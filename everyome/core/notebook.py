@@ -9,6 +9,8 @@ Files first, so the notebook stays readable (and backed up) without Everyome; ea
       2026-12-15_sex-candidate-pcr.html    an entry or a protocol (details in a JSON block in the file's head)
       2026-12-15_sex-candidate-pcr_files/  its attachments (gel images, PDFs)
   .history/<id>/<time>.html                every earlier version of every file (nothing is lost)
+  .bin/<key>/                              a deleted entry or protocol (with its attachments and deleted.json) until
+                                           it is restored or deleted for good
 
 Details: id, type (entry, protocol, log), title, created, modified, author, tags, links (Everyome runs), source
 (everyome, a module, ai:claude-code, ...), version (counts saves; protocols show it), protocols (the protocols an
@@ -38,6 +40,7 @@ from . import richtext
 SETTINGS = Path.home() / ".everyome" / "notebook.json"
 DEFAULT_ROOT = Path(os.environ.get("EVERYOME_LOCAL_ROOT") or Path.home() / "Everyome") / "notebook"
 HISTORY = ".history"
+BIN = ".bin"
 ENTRY_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}_[A-Za-z0-9._-]+|daily-log)\.(?:md|html)$")
 KINDS = ("entry", "protocol", "log")
 LOG_NAME = "daily-log.html"
@@ -387,6 +390,117 @@ def move(rel: str, folder: str) -> dict:
     return read(_rel(q))
 
 
+# ------------------------------------------------------------------ the Bin
+# Intent: deleting is undoable. A deleted file and its attachments move to <root>/.bin/<key>/ with a note of where they
+# were; its earlier versions stay in .history until it is deleted for good. Daily logs can't be deleted.
+_BIN_NOTE = "deleted.json"
+
+
+def _bin_dirs():
+    b = root() / BIN
+    return sorted((d for d in b.iterdir() if d.is_dir() and (d / _BIN_NOTE).is_file()), key=lambda d: d.name) if b.is_dir() else []
+
+
+def _bin_note(d: Path) -> dict:
+    try:
+        n = json.loads((d / _BIN_NOTE).read_text(encoding="utf-8"))
+        return n if isinstance(n, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _bin_file(d: Path) -> Path | None:
+    return next((f for f in sorted(d.iterdir()) if f.is_file() and ENTRY_RE.match(f.name)), None)
+
+
+def _bin_dir(key: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{12}", key or "") or not (root() / BIN / key / _BIN_NOTE).is_file():
+        raise NotebookError("That isn't in the Bin any more.")
+    return root() / BIN / key
+
+
+def delete(rel: str, author: str = "") -> dict:
+    """Move an entry or protocol (and its attachments) to the Bin. Returns what went in."""
+    p = _entry_file(rel)
+    meta, _ = _load(p)
+    if _kind(meta, p) == "log":
+        raise NotebookError("A daily log belongs to its project and can't be deleted.")
+    key = secrets.token_hex(6)
+    d = root() / BIN / key
+    d.mkdir(parents=True)
+    note = {"key": key, "id": _doc_id(meta, p), "path": _rel(p), "title": str(meta.get("title") or p.stem[11:]),
+            "type": _kind(meta, p), "deleted": _now(), "deleted_by": author or _user()}
+    (d / _BIN_NOTE).write_text(json.dumps(note, ensure_ascii=False, indent=1), encoding="utf-8")
+    att = p.with_name(p.stem + "_files")
+    p.rename(d / p.name)
+    if att.is_dir():
+        att.rename(d / att.name)
+    return note
+
+
+def bin_list() -> list[dict]:
+    """What is in the Bin, most recently deleted first."""
+    out = []
+    for d in _bin_dirs():
+        f, note = _bin_file(d), _bin_note(d)
+        if f is None:
+            continue
+        meta, body = _load(f)
+        out.append({**note, "key": d.name, "date": f.name[:10], "files": len(_files_of(f)),
+                    "preview": re.sub(r"\s+", " ", richtext.to_text(body))[:160].strip()})
+    return sorted(out, key=lambda e: e.get("deleted", ""), reverse=True)
+
+
+def _free_name(d: Path, name: str) -> str:
+    if not (d / name).exists():
+        return name
+    stem, suf, n = Path(name).stem, Path(name).suffix, 2
+    while (d / f"{stem}-{n}{suf}").exists():
+        n += 1
+    return f"{stem}-{n}{suf}"
+
+
+def restore(key: str) -> dict:
+    """Put a file from the Bin back where it was (its folder is made again if it has gone; a name now taken gets -2)."""
+    b = _bin_dir(key)
+    f, note = _bin_file(b), _bin_note(b)
+    if f is None:
+        raise NotebookError("That isn't in the Bin any more.")
+    folder = str(note.get("path") or "").rpartition("/")[0]
+    try:
+        d = _folder_ok(folder)
+    except NotebookError:
+        d = _folder_ok("Restored")  # Intent: a path that no longer makes sense still comes back somewhere visible.
+    name = _free_name(d, f.name)
+    q = d / name
+    if name != f.name:
+        # Intent: the entry's links to its own attachments follow its new name, as in sync_put.
+        meta, body = _load(f)
+        body = body.replace(f"{f.stem}_files/", f"{q.stem}_files/")
+        _write(f, meta, body)
+    f.rename(q)
+    att = b / (f.stem + "_files")
+    if att.is_dir():
+        att.rename(q.with_name(q.stem + "_files"))
+    shutil.rmtree(b)
+    return read(_rel(q))
+
+
+def purge(key: str = "") -> int:
+    """Delete one file in the Bin for good (or, with no key, everything in the Bin), with its earlier versions."""
+    dirs = [_bin_dir(key)] if key else _bin_dirs()
+    for b in dirs:
+        doc = str(_bin_note(b).get("id") or "")
+        if doc and not doc.startswith("path:") and re.fullmatch(r"[A-Za-z0-9_-]+", doc) and _by_id(doc) is None:
+            shutil.rmtree(root() / HISTORY / doc, ignore_errors=True)
+        shutil.rmtree(b)
+    return len(dirs)
+
+
+def _bin_key_of(doc_id: str) -> str:
+    return next((d.name for d in _bin_dirs() if str(_bin_note(d).get("id") or "") == doc_id), "")
+
+
 def search(query: str, folder: str = "", limit: int = 50) -> list[dict]:
     """Entries whose title, tags or text contain every word of the query (case-insensitive)."""
     words = [w.lower() for w in query.split() if w.strip()]
@@ -593,6 +707,9 @@ def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", a
     if kind not in KINDS:
         raise NotebookError("Unknown kind of file.")
     p, conflict = _by_id(doc_id), False
+    if p is None and not doc_id.startswith("path:") and (key := _bin_key_of(doc_id)):
+        # Intent: a file deleted here but changed (or restored) on a phone comes back rather than being lost.
+        p = _entry_file(restore(key)["path"])
     if p is None and (d / name).exists():
         q = d / name
         if kind == "log":
@@ -638,6 +755,16 @@ def sync_put(doc_id: str, path: str, meta_in: dict, html: str, base: str = "", a
     if p is not None and q != p and p.exists():
         p.unlink()
     return {**sync_get(str(meta["id"])), "conflict": conflict}
+
+
+def sync_delete(doc_id: str, author: str = "") -> dict:
+    """A phone deleted a file: it goes to the Bin here too (already gone here is fine)."""
+    p = _by_id(doc_id)
+    if p is None:
+        return {"deleted": False}
+    if p.stem == "daily-log":
+        raise NotebookError("A daily log belongs to its project and can't be deleted.")
+    return {"deleted": True, **delete(_rel(p), author)}
 
 
 def sync_file_put(doc_id: str, name: str, data: bytes) -> dict:

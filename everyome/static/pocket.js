@@ -5,7 +5,8 @@
 
    Stored here: docs (one per lab book file: id, path, details, HTML, the hash of the computer's copy it was last in
    step with, and whether it has changes not sent yet), folders, attachments (as blobs), earlier versions made here, an
-   outbox of notes added to daily logs, and small settings (the device token, the catalogue). */
+   outbox of notes added to daily logs, the Bin (files deleted here, until restored or deleted for good), deletions
+   not yet sent to the computer, and small settings (the device token, the catalogue). */
 "use strict";
 window.EVERYOME_POCKET = true;
 document.body.classList.add("pocket");
@@ -15,15 +16,22 @@ window.EveryomePocket = (() => {
   const DB_NAME = "everyome-pocket";
   let dbp = null;
   const idb = () => dbp || (dbp = new Promise((ok, bad) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open(DB_NAME, 2);
+    r.onupgradeneeded = ev => {
       const d = r.result;
-      d.createObjectStore("docs", { keyPath: "id" });
-      d.createObjectStore("hist", { keyPath: "key" }).createIndex("doc", "doc");
-      d.createObjectStore("files", { keyPath: "key" });
-      d.createObjectStore("folders", { keyPath: "path" });
-      d.createObjectStore("outbox", { keyPath: "n", autoIncrement: true });
-      d.createObjectStore("kv", { keyPath: "k" });
+      if (ev.oldVersion < 1) {
+        d.createObjectStore("docs", { keyPath: "id" });
+        d.createObjectStore("hist", { keyPath: "key" }).createIndex("doc", "doc");
+        d.createObjectStore("files", { keyPath: "key" });
+        d.createObjectStore("folders", { keyPath: "path" });
+        d.createObjectStore("outbox", { keyPath: "n", autoIncrement: true });
+        d.createObjectStore("kv", { keyPath: "k" });
+      }
+      // Intent: version 2 adds the Bin and the deletions waiting to be sent; everything already here is kept.
+      if (ev.oldVersion < 2) {
+        d.createObjectStore("bin", { keyPath: "key" });
+        d.createObjectStore("gone", { keyPath: "id" });
+      }
     };
     // Intent: another copy of the app (an old tab) lets go when this one needs to upgrade or clear the storage.
     r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); };
@@ -186,6 +194,48 @@ window.EveryomePocket = (() => {
     d.path = to; d.dirty = true; await saveDoc(d);
     return read(to);
   }
+  // ---- the Bin (as core/notebook.py): deleting is undoable until the Bin is emptied; daily logs can't be deleted.
+  async function remove({ path }) {
+    const d = byPath(path);
+    if (kindOf(d) === "log") fail("A daily log belongs to its project and can't be deleted.");
+    const key = rid();
+    await put("bin", { key, doc: d, note: { key, id: d.id, path: d.path, title: String(d.meta.title || stem(d.path).slice(11)), type: kindOf(d),
+      deleted: now(), deleted_by: await who() } });
+    L.docs.delete(d.id); await del("docs", d.id);
+    // Intent: only a file the computer has needs telling; one made here and never sent just goes.
+    if (d.base) await put("gone", { id: d.id });
+    changed();
+    return { key, path: d.path };
+  }
+  async function binList() {
+    return (await all("bin")).map(b => ({ ...b.note, key: b.key, date: fname(b.note.path).slice(0, 10), files: (b.doc.files || []).length,
+      preview: text(b.doc.html).slice(0, 160) })).sort((a, b) => String(b.deleted).localeCompare(String(a.deleted)));
+  }
+  async function restore({ key }) {
+    const b = await get("bin", key) || fail("That isn't in the Bin any more.");
+    const d = b.doc, dir = parent(d.path), st = stem(d.path);
+    if (L.docs.has(d.id)) fail("That file is already back in the lab book.");
+    let path = d.path, n = 1;
+    while ([...L.docs.values()].some(x => x.path === path)) path = `${dir}/${st}-${++n}.html`;
+    if (path !== d.path) d.html = d.html.split(`${st}_files/`).join(`${stem(path)}_files/`);
+    if (dir && !L.folders.has(dir)) { L.folders.add(dir); await put("folders", { path: dir, dirty: true }); }
+    // Intent: sent again as a change, so the computer takes it out of its Bin (or makes it, if it was emptied there).
+    d.path = path; d.dirty = true;
+    await del("gone", d.id); await del("bin", key); await saveDoc(d);
+    return read(path);
+  }
+  async function purge({ key, all: everything }) {
+    const keys = key ? [key] : everything === true ? (await all("bin")).map(b => b.key) : fail("Say which file to delete for good, or ask to empty the Bin.");
+    for (const k of keys) {
+      const b = await get("bin", k); if (!b) continue;
+      await del("bin", k);
+      if (L.docs.has(b.doc.id)) continue;
+      for (const h of await req((await store("hist")).index("doc").getAll(b.doc.id))) await del("hist", h.key);
+      for (const f of (await all("files")).filter(f => f.doc === b.doc.id)) await del("files", f.key);
+    }
+    notify();
+    return { deleted: keys.length, items: await binList() };
+  }
   async function history(path) {
     const d = byPath(path), h = await req((await store("hist")).index("doc").getAll(d.id));
     return h.sort((a, b) => b.key.localeCompare(a.key)).map(x => ({ version: x.key, modified: String(x.meta.modified || ""), title: String(x.meta.title || ""),
@@ -314,6 +364,10 @@ window.EveryomePocket = (() => {
       case route === "POST /api/notebook/entry/update": return update(b);
       case route === "POST /api/notebook/entry/move": return move(b);
       case route === "GET /api/notebook/history": return { versions: await history(q("path")) };
+      case route === "POST /api/notebook/entry/delete": return remove(b);
+      case route === "GET /api/notebook/bin": return { items: await binList() };
+      case route === "POST /api/notebook/bin/restore": return restore(b);
+      case route === "POST /api/notebook/bin/purge": return purge(b);
       case route === "GET /api/notebook/protocols": return { protocols: list("", "protocol") };
       case route === "GET /api/notebook/protocol-block": return protocolBlock(q("path"));
       case route === "POST /api/notebook/log": return logAdd(b);
@@ -355,7 +409,7 @@ window.EveryomePocket = (() => {
     return blob ? r.blob() : r.json();
   }
   const unsent = async () => [...L.docs.values()].filter(d => d.dirty).length + (await all("outbox")).length +
-    (await all("files")).filter(f => f.dirty).length + (await all("folders")).filter(f => f.dirty).length;
+    (await all("files")).filter(f => f.dirty).length + (await all("folders")).filter(f => f.dirty).length + (await all("gone")).length;
 
   async function sync({ quiet = false } = {}) {
     await load();
@@ -366,6 +420,8 @@ window.EveryomePocket = (() => {
     try {
       for (const f of (await all("folders")).filter(f => f.dirty)) { await call("/api/sync/folder", { method: "POST", body: { path: f.path } }); await put("folders", { path: f.path, dirty: false }); }
       for (const o of await all("outbox")) { await call("/api/sync/log", { method: "POST", body: o }); await del("outbox", o.n); }
+      // Intent: files deleted here go to the computer's Bin before anything is pulled, so they don't come back.
+      for (const g of await all("gone")) { await call("/api/sync/delete", { method: "POST", body: { id: g.id } }); await del("gone", g.id); }
       for (const d of [...L.docs.values()].filter(x => x.dirty)) {
         const r = await call("/api/sync/doc", { method: "POST", body: { id: d.id, path: d.path, meta: d.meta, html: d.html, base: d.base || "" } });
         if (r.conflict && d.base) notes.push(`${d.meta.title} was changed on the computer too. This version is the one kept; the computer's is under Earlier versions there.`);

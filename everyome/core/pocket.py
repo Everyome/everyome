@@ -364,6 +364,11 @@ def make_app(state) -> FastAPI:
         return _nb(notebook.sync_put, str(b.get("id", "")), str(b.get("path", "")), b.get("meta") or {},
                    str(b.get("html", "")), str(b.get("base") or ""), author=f"{notebook._user()} ({d['name']})")
 
+    @app.post("/api/sync/delete")
+    def delete_doc(request: Request, b: dict = Body(...)):
+        d = _device(request)
+        return _nb(notebook.sync_delete, str(b.get("id", "")), author=f"{notebook._user()} ({d['name']})")
+
     @app.post("/api/sync/log")
     def log(request: Request, b: dict = Body(...)):
         d = _device(request)

@@ -152,7 +152,8 @@ function nbSide(side) {
     <div style="padding:0 6px 8px"><input type="search" id="nbq" placeholder="Search the lab book" aria-label="Search the lab book" value="${esc(NB.q)}" style="width:100%"></div>
     <ol class="nbtree"><li><div class="nbrow"><span class="nbtwist"></span><button data-folder="" ${NB.folder === "" && !NB.q && !NB.kind ? 'aria-current="page"' : ""}>All entries</button></div></li>
       <li><div class="nbrow"><span class="nbtwist"></span><button data-kind="protocol" ${NB.kind === "protocol" && !NB.q ? 'aria-current="page"' : ""}>All protocols</button></div></li>
-      ${tree.map(node).join("")}</ol>
+      ${tree.map(node).join("")}
+      <li><div class="nbrow"><span class="nbtwist"></span><button data-kind="bin" ${NB.kind === "bin" && !NB.q ? 'aria-current="page"' : ""}>Bin</button></div></li></ol>
     <div style="padding:10px 6px"><button class="btn small" id="nbnewproj">New project</button></div>
     <p class="credit">Everyome was created by Helen R Horkan PhD. Please cite it when you use it.</p>`;
   side.onclick = e => {
@@ -195,6 +196,7 @@ VIEWS.notebook = async el => {
   nbSide($("#side"));
   if (NB.run) return nbRun(el);
   if (NB.entry !== null) return NB.edit ? nbEditor(el) : nbEntry(el);
+  if (NB.kind === "bin" && !NB.q) return nbBin(el);
   const qs = NB.q ? `q=${encodeURIComponent(NB.q)}` : NB.kind ? `kind=${NB.kind}` : `folder=${encodeURIComponent(NB.folder)}`;
   const all = (await api(`/api/notebook/entries?${qs}`)).entries;
   const project = NB.q || NB.kind ? "" : NB.folder.split("/")[0];
@@ -262,7 +264,7 @@ async function nbEntry(el) {
         : `<button class="btn primary" id="nbedit">Edit</button>`}
       ${e.type === "protocol" ? `<button class="btn" id="nbuse">Use in a new entry</button>` : ""}
       <button class="btn" id="nbhist">Earlier versions</button>${e.type === "log" ? "" : `<button class="btn" id="nbmove">Move</button>`}<button class="btn" id="nbprint">Print or save as PDF</button><button class="btn" id="nbcopy">Copy for Benchling</button>
-      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}</div>
+      ${bl.signed_in ? `<button class="btn" id="nbbl">Send to Benchling</button>` : ""}${e.type === "log" ? "" : `<button class="btn danger" id="nbdel">Delete</button>`}</div>
     <div class="nbsheet" id="nbsheet"></div>
     <p class="nbprintonly small">Printed ${esc(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} from the Everyome lab book · ${esc(e.path)}${e.type === "protocol" ? ` · protocol version ${e.version}` : ""}</p>
     ${e.type === "protocol" ? `<h2 class="nbnoprint">Used in</h2>${e.used_in.length ? `<ul class="nbnoprint">${e.used_in.map(u => `<li><button class="linkish" data-entry="${esc(u.path)}">${esc(u.date)} · ${esc(u.title)}</button> <span class="small muted">used version ${esc(u.protocol_version)}${u.protocol_version !== e.version ? " (an earlier one)" : ""}</span></li>`).join("")}</ul>` : `<p class="small muted nbnoprint">No entry has used this protocol yet.</p>`}` : ""}
@@ -292,6 +294,7 @@ async function nbEntry(el) {
     document.querySelectorAll(".modal [data-ver]").forEach(d => d.appendChild(nbShow(v[+d.dataset.ver].html, e.path)));
     await m;
   });
+  nbDeleteButton(el, e, folder);
   if ($("#nbmove", el)) $("#nbmove", el).onclick = ev => guarded(ev.currentTarget, async () => {
     const opts = nbFolderOptions(NB.tree);
     const m = modal("Move", `<label class="field"><span>Move to</span><select id="nbto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === folder ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`,
@@ -300,6 +303,54 @@ async function nbEntry(el) {
     if (!(await m) || sel.value === folder) return;
     const r = await nbPost("/api/notebook/entry/move", { path: e.path, folder: sel.value });
     NB.entry = r.path; NB.folder = sel.value; go("notebook"); toast("Moved.", true);
+  });
+}
+
+// Intent: Delete moves the file to the Bin, where it can be restored; nothing is erased until the Bin is emptied.
+function nbDeleteButton(el, e, folder) {
+  const b = $("#nbdel", el); if (!b) return;
+  b.onclick = ev => guarded(ev.currentTarget, async () => {
+    const what = e.type === "protocol" ? "protocol" : "entry";
+    const used = e.type === "protocol" && e.used_in.length ? `<p class="small">${e.used_in.length} entr${e.used_in.length === 1 ? "y keeps its" : "ies keep their"} own copy of the version used, so they don't change.</p>` : "";
+    const ok = await modal(`Delete this ${what}?`, `<p><b>${esc(e.title)}</b>${e.attachments.length ? ` and its ${e.attachments.length} attachment${e.attachments.length === 1 ? "" : "s"}` : ""} will move to the Bin. You can restore ${e.attachments.length ? "them" : "it"} from the Bin in the lab book's sidebar.</p>${used}`,
+      [{ text: "Cancel", value: false }, { text: "Move to Bin", value: true, primary: true }]);
+    if (!ok) return;
+    await nbPost("/api/notebook/entry/delete", { path: e.path });
+    NB.entry = null; NB.folder = folder; go("notebook"); toast("Moved to the Bin.", true);
+  });
+}
+
+// The Bin: deleted entries and protocols, newest first, each with Restore and Delete for good.
+async function nbBin(el) {
+  const items = (await api("/api/notebook/bin")).items;
+  const where = window.EVERYOME_POCKET ? "Things deleted on this device wait here. Things deleted on your computer are in its Bin."
+    : "Deleted entries and protocols wait here, with their attachments and earlier versions, until you restore them or delete them for good. Things deleted on a paired phone or iPad come here too.";
+  el.innerHTML = head("✎", "Lab book", "Bin", where) +
+    (items.length ? `<div class="row" style="margin-bottom:14px"><button class="btn" id="nbempty">Empty Bin</button></div>
+      <div class="nblist">${items.map(x => `<div class="nbitem"><span class="nbdate mono">${esc(x.date)}</span>
+        <span class="nbmain"><b>${x.type !== "entry" ? `<span class="nbkind ${esc(x.type)}">${esc(KIND[x.type] || x.type)}</span> ` : ""}${esc(x.title)}</b>
+        <span class="small muted nbprev">Was in ${esc(String(x.path).split("/").slice(0, -1).join(" › "))} · deleted ${esc(x.deleted)}${x.deleted_by ? ` by ${esc(x.deleted_by)}` : ""}${x.files ? ` · ${x.files} attachment${x.files === 1 ? "" : "s"}` : ""}${x.preview ? ` · ${esc(x.preview)}` : ""}</span></span>
+        <span class="row"><button class="btn small primary" data-restore="${esc(x.key)}">Restore</button><button class="btn small danger" data-purge="${esc(x.key)}">Delete for good</button></span></div>`).join("")}</div>`
+      : `<div class="empty">The Bin is empty.</div>`);
+  el.onclick = ev => {
+    const r = ev.target.closest("[data-restore]"), p = ev.target.closest("[data-purge]");
+    if (r) guarded(r, async () => {
+      const e = await nbPost("/api/notebook/bin/restore", { key: r.dataset.restore });
+      NB.kind = ""; NB.entry = e.path; NB.folder = e.path.split("/").slice(0, -1).join("/"); nbOpenParents(NB.folder); go("notebook"); toast("Restored.", true);
+    });
+    if (p) guarded(p, async () => {
+      const x = items.find(i => i.key === p.dataset.purge);
+      const ok = await modal("Delete for good?", `<p><b>${esc(x ? x.title : "This file")}</b>, its attachments and its earlier versions will be erased. This can't be undone.</p>`,
+        [{ text: "Cancel", value: false }, { text: "Delete for good", value: true, primary: true }]);
+      if (!ok) return;
+      await nbPost("/api/notebook/bin/purge", { key: p.dataset.purge }); go("notebook"); toast("Deleted for good.", true);
+    });
+  };
+  if ($("#nbempty", el)) $("#nbempty", el).onclick = ev => guarded(ev.currentTarget, async () => {
+    const ok = await modal("Empty the Bin?", `<p>${items.length} file${items.length === 1 ? "" : "s"}, with ${items.length === 1 ? "its" : "their"} attachments and earlier versions, will be erased. This can't be undone.</p>`,
+      [{ text: "Cancel", value: false }, { text: "Empty Bin", value: true, primary: true }]);
+    if (!ok) return;
+    await nbPost("/api/notebook/bin/purge", { all: true }); go("notebook"); toast("The Bin is empty.", true);
   });
 }
 

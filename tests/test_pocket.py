@@ -116,6 +116,27 @@ def test_sync_both_ways(phone, nb):
     assert "Later on the computer" in got["html"] and got["hash"] != r3["hash"]
 
 
+def test_deleting_syncs_both_ways(phone, nb):
+    h = _pair(phone)
+    e = notebook.create("Fish", "Gel day", "bands")
+    doc = next(d for d in phone.get("/api/sync/manifest", headers=h).json()["docs"] if d["path"] == e["path"])
+    # Deleted on the phone: it goes to the computer's Bin, credited to the phone, and leaves the manifest.
+    r = phone.post("/api/sync/delete", headers=h, json={"id": doc["id"]}).json()
+    assert r["deleted"] and r["deleted_by"].endswith("(Lab iPad)") and not (nb / e["path"]).exists()
+    assert phone.get("/api/sync/manifest", headers=h).json()["docs"] == [] and len(notebook.bin_list()) == 1
+    assert phone.post("/api/sync/delete", headers=h, json={"id": doc["id"]}).json() == {"deleted": False}  # already gone
+    # Restored (or changed) on the phone: it comes out of the computer's Bin with the phone's version.
+    r = phone.post("/api/sync/doc", headers=h, json={"id": doc["id"], "path": e["path"], "meta": {"title": "Gel day"},
+                   "html": "<p>restored on the iPad</p>", "base": doc["hash"]}).json()
+    assert r["path"] == e["path"] and "restored on the iPad" in r["html"] and notebook.bin_list() == []
+    assert len(notebook.history(e["path"])) >= 1
+    # Daily logs can't be deleted from the phone either; nor without pairing.
+    log = notebook.log_add("Fish", "note")
+    lid = next(d["id"] for d in phone.get("/api/sync/manifest", headers=h).json()["docs"] if d["path"] == log["path"])
+    assert phone.post("/api/sync/delete", headers=h, json={"id": lid}).status_code == 400
+    assert phone.post("/api/sync/delete", json={"id": doc["id"]}).status_code == 401
+
+
 def test_new_file_name_taken_gets_a_number(phone, nb):
     h = _pair(phone)
     mine = notebook.create("Fish", "Same title", "here")

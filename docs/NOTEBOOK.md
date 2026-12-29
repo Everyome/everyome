@@ -83,12 +83,19 @@ file opens in any web browser:
       2026-12-15_sex-candidate-pcr.html     one entry or protocol
       2026-12-15_sex-candidate-pcr_files/   its attachments (gel images, PDFs)
   .history/                                 every earlier version of every file
+  .bin/                                     deleted entries and protocols, until restored or deleted for good
 ```
 
 The folder is `~/Everyome/notebook` unless you choose another under **Settings → General**. A synced or shared folder
 (OneDrive, a lab share) keeps it backed up and lets the lab read it. Every save keeps the version before it, so
 nothing is lost; open **Earlier versions** to see them. Entries made before the editor existed were Markdown (`.md`);
 they open as they are and become `.html` the first time they are saved.
+
+**Deleting.** **Delete** on an entry or protocol moves it, with its attachments, to the **Bin** at the bottom of the
+lab book's sidebar. From the Bin, **Restore** puts it back where it was (a folder that has gone is made again; if its
+name has been taken meanwhile it gets `-2`). **Delete for good** and **Empty Bin** erase it with its attachments and
+earlier versions, and ask first. A project's daily log can't be deleted. Entries that used a deleted protocol keep
+their own copy of the version they used. AI assistants can't delete anything.
 
 ## What can add entries
 

@@ -904,6 +904,33 @@ def notebook_move(request: Request, b: dict = Body(...)):
     return _nb(notebook.move, str(b.get("path", "")), str(b.get("folder", "")))
 
 
+@app.post("/api/notebook/entry/delete")
+def notebook_delete(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return _nb(notebook.delete, str(b.get("path", "")))
+
+
+# Intent: deleted files wait in the Bin (core/notebook.py) until they are restored or deleted for good.
+@app.get("/api/notebook/bin")
+def notebook_bin():
+    return {"items": _nb(notebook.bin_list)}
+
+
+@app.post("/api/notebook/bin/restore")
+def notebook_restore(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    return _nb(notebook.restore, str(b.get("key", "")))
+
+
+@app.post("/api/notebook/bin/purge")
+def notebook_purge(request: Request, b: dict = Body(...)):
+    _nb_guard(request)
+    # Intent: emptying the whole Bin must be asked for in so many words, never by a missing key.
+    if not b.get("key") and b.get("all") is not True:
+        raise HTTPException(400, "Say which file to delete for good, or ask to empty the Bin.")
+    return {"deleted": _nb(notebook.purge, str(b.get("key") or "")), "items": _nb(notebook.bin_list)}
+
+
 @app.get("/api/notebook/history")
 def notebook_history(path: str):
     return {"versions": _nb(notebook.history, path)}

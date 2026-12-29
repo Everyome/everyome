@@ -171,6 +171,63 @@ def test_routes(nb):
     assert c.post("/api/notebook/log", headers=H, json={"project": "Proj", "html": "<p>note</p>"}).json()["path"] == "Proj/daily-log.html"
 
 
+def test_bin_delete_restore_and_delete_for_good(nb):
+    # Intent: Delete moves a file and its attachments to the Bin; it disappears from lists, search and protocols' Used in.
+    e = notebook.create("Fish/Gels", "Gel day", "bands", day="2026-12-15")
+    notebook.attach(e["path"], "gel.png", b"img")
+    notebook.update(e["path"], html='<p>bands</p><img src="2026-12-15_gel-day_files/gel.png">')
+    note = notebook.delete(e["path"], author="helen")
+    assert note["title"] == "Gel day" and note["deleted_by"] == "helen" and not (nb / e["path"]).exists()
+    assert notebook.list_entries("", recursive=True) == [] and notebook.search("bands") == []
+    assert [x["key"] for x in notebook.bin_list()] == [note["key"]] and notebook.bin_list()[0]["files"] == 1
+    assert ".bin" not in json.dumps(notebook.tree()) and notebook.sync_manifest()["docs"] == []
+    # Restored where it was, with its attachments and its history.
+    r = notebook.restore(note["key"])
+    assert r["path"] == e["path"] and r["attachments"] == ["gel.png"] and len(notebook.history(r["path"])) == 1
+    assert notebook.bin_list() == []
+    # A name taken meanwhile gets -2, and its attachment links follow.
+    note = notebook.delete(e["path"])
+    notebook.create("Fish/Gels", "Gel day", "a new one", day="2026-12-15")
+    r = notebook.restore(note["key"])
+    assert r["path"].endswith("_gel-day-2.html") and "gel-day-2_files/gel.png" in r["html"] and r["attachments"] == ["gel.png"]
+    # Its folder gone: the folder is made again.
+    note = notebook.delete(r["path"])
+    notebook.delete("Fish/Gels/2026-12-15_gel-day.html")
+    import shutil
+    shutil.rmtree(nb / "Fish")
+    assert notebook.restore(note["key"])["path"].startswith("Fish/Gels/")
+    # Delete for good: gone, with its earlier versions; emptying the Bin clears the rest.
+    notebook.purge()
+    doc = notebook.update(notebook.create("Fish", "Edited", "v1")["path"], html="<p>v2</p>")
+    hist = nb / ".history" / doc["id"]
+    assert hist.is_dir()
+    k = notebook.delete(doc["path"])["key"]
+    assert notebook.purge(k) == 1 and not hist.exists() and notebook.bin_list() == []
+    notebook.delete(notebook.create("Fish", "One", "x")["path"]); notebook.delete(notebook.create("Fish", "Two", "y")["path"])
+    assert notebook.purge() == 2 and notebook.bin_list() == []
+    # Daily logs stay; bad keys are refused.
+    log = notebook.log_add("Fish", "note")["path"]
+    with pytest.raises(notebook.NotebookError, match="daily log"):
+        notebook.delete(log)
+    for bad in ("", "../x", "zzzzzzzzzzzz"):
+        with pytest.raises(notebook.NotebookError):
+            notebook.restore(bad)
+
+
+def test_bin_routes(nb):
+    c = TestClient(app)
+    e = c.post("/api/notebook/entry", headers=H, json={"folder": "Proj", "title": "Day 1", "html": "<p>x</p>"}).json()
+    assert c.post("/api/notebook/entry/delete", json={"path": e["path"]}).status_code == 403  # needs the page's header
+    key = c.post("/api/notebook/entry/delete", headers=H, json={"path": e["path"]}).json()["key"]
+    assert [x["title"] for x in c.get("/api/notebook/bin").json()["items"]] == ["Day 1"]
+    assert c.post("/api/notebook/bin/restore", headers=H, json={"key": key}).json()["path"] == e["path"]
+    key = c.post("/api/notebook/entry/delete", headers=H, json={"path": e["path"]}).json()["key"]
+    # Intent: emptying the whole Bin is only done when asked for in so many words.
+    assert c.post("/api/notebook/bin/purge", headers=H, json={}).status_code == 400
+    assert c.post("/api/notebook/bin/purge", headers=H, json={"all": "yes"}).status_code == 400
+    assert c.post("/api/notebook/bin/purge", headers=H, json={"key": key}).json() == {"deleted": 1, "items": []}
+
+
 def _mcp(nb, messages):
     env = {"EVERYOME_NOTEBOOK": str(nb), "PATH": "/usr/bin:/bin", "HOME": str(nb.parent),
            # Intent: Windows can't start Python without SYSTEMROOT; USERPROFILE is its HOME.
