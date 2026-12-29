@@ -102,6 +102,7 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\Everyome"
           if (-not (Test-Path "$app\env\Scripts\pythonw.exe")) { Get-Content "$env:USERPROFILE\.everyome\logs\setup.log"; exit 1 }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Everyome.lnk")) { "no Start menu icon"; exit 1 }
+          Set-Location $env:USERPROFILE
           & "$app\env\Scripts\python.exe" -c "import everyome, sys; print('Everyome', everyome.__version__, 'on Python', sys.version.split()[0])"
           $env:EVERYOME_JOB_PREFIX = "Claude"
           # Intent: start it as the Start menu icon does (pythonw, no console) but without the window, and check it answers.
@@ -110,6 +111,7 @@ jobs:
           foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:8790/api/health | Out-Null; $ok = $true; break } catch { Start-Sleep 1 } }
           if (-not $ok) {
             Get-Content "$env:USERPROFILE\.everyome\logs\app.log" -ErrorAction SilentlyContinue
+            "--- setup.log"; Get-Content "$env:USERPROFILE\.everyome\logs\setup.log" -Tail 80
             "pythonw still running: $(-not $srv.HasExited)"; Stop-Process $srv -ErrorAction SilentlyContinue
             & "$app\env\Scripts\python.exe" -m pip list 2>&1 | Select-String -Pattern "fastapi|starlette|uvicorn|pydantic|anyio|everyome|pywebview|h11"
             # Intent: the same start with a console, so any error is printed.
